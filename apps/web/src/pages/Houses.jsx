@@ -701,61 +701,71 @@ export default function Houses() {
             <input type="file" ref={fileRef} style={{ display: 'none' }} accept=".csv" onChange={handleFileUpload} />
 
             {/* Header with Title and Actions */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '22px', flexWrap: 'wrap', gap: '14px' }}>
                 <div>
-                    <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#1B5E20', margin: 0 }}>
-                        Smart Households & Mapping
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '4px 10px', borderRadius: '999px', background: 'rgba(212, 175, 55, 0.08)', border: '1px solid rgba(212, 175, 55, 0.22)', marginBottom: '8px' }}>
+                        <Compass size={13} style={{ color: '#D4AF37' }} />
+                        <span style={{ fontSize: '0.6875rem', fontWeight: 700, color: '#D4AF37', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                            Secretary Desk • পাড়া ও খাতা রেজিস্টার
+                        </span>
+                    </div>
+                    <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#FFF8F0', margin: 0, fontFamily: "'Playfair Display', Georgia, serif", letterSpacing: '-0.02em' }}>
+                        Household Register & Field Routes
                     </h1>
-                    <p style={{ fontSize: '0.875rem', color: '#616161', marginTop: '4px' }}>
+                    <p style={{ fontSize: '0.875rem', color: '#A89F91', marginTop: '4px' }}>
                         {isLoadingAppData ? (
                             'Loading neighborhood houses...'
                         ) : (
                             <>
-                                {collectedCount} of {totalHouses} households collected ({progress}%) • {totalHouses - collectedCount} pending
+                                <strong style={{ color: '#E8C547' }}>{collectedCount}</strong> of {totalHouses} households collected ({progress}%) • <span style={{ color: '#E6A15C' }}>{totalHouses - collectedCount} pending</span>
                             </>
                         )}
                     </p>
                 </div>
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                     {/* View Switch */}
-                    <div style={{ display: 'flex', border: '1px solid #BDBDBD', borderRadius: '6px', overflow: 'hidden' }}>
+                    <div style={{ display: 'flex', background: '#120803', border: '1px solid rgba(212, 175, 55, 0.25)', borderRadius: '8px', overflow: 'hidden', padding: '2px' }}>
                         <button
                             type="button"
                             onClick={() => setViewMode('cards')}
                             style={{
-                                padding: '8px 12px',
+                                padding: '8px 14px',
                                 border: 'none',
-                                backgroundColor: viewMode === 'cards' ? '#1B5E20' : '#FFFFFF',
-                                color: viewMode === 'cards' ? '#FFFFFF' : '#424242',
+                                borderRadius: '6px',
+                                backgroundColor: viewMode === 'cards' ? '#2A1408' : 'transparent',
+                                color: viewMode === 'cards' ? '#D4AF37' : '#9E9182',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
-                                gap: '4px',
+                                gap: '6px',
                                 fontSize: '0.8125rem',
                                 fontWeight: 700,
+                                boxShadow: viewMode === 'cards' ? 'inset 0 0 0 1px rgba(212, 175, 55, 0.3)' : 'none',
                             }}
                         >
-                            <LayoutGrid size={15} />
+                            <LayoutGrid size={14} />
                             <span>Cards</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => setViewMode('table')}
                             style={{
-                                padding: '8px 12px',
+                                padding: '8px 14px',
                                 border: 'none',
-                                backgroundColor: viewMode === 'table' ? '#1B5E20' : '#FFFFFF',
-                                color: viewMode === 'table' ? '#FFFFFF' : '#424242',
+                                borderRadius: '6px',
+                                backgroundColor: viewMode === 'table' ? '#2A1408' : 'transparent',
+                                color: viewMode === 'table' ? '#D4AF37' : '#9E9182',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
-                                gap: '4px',
+                                gap: '6px',
                                 fontSize: '0.8125rem',
                                 fontWeight: 700,
+                                boxShadow: viewMode === 'table' ? 'inset 0 0 0 1px rgba(212, 175, 55, 0.3)' : 'none',
                             }}
                         >
-                            <List size={15} />
-                            <span>Ledger</span>
+                            <List size={14} />
+                            <span>Ledger (খাতা)</span>
                         </button>
                         <button
                             type="button"
@@ -765,63 +775,137 @@ export default function Houses() {
                                 }
                             }}
                             style={{
-                                padding: '8px 12px',
+                                padding: '8px 14px',
                                 border: 'none',
-                                backgroundColor: viewMode === 'route' ? '#1B5E20' : '#FFFFFF',
-                                color: viewMode === 'route' ? '#FFFFFF' : '#424242',
+                                borderRadius: '6px',
+                                backgroundColor: viewMode === 'route' ? '#2A1408' : 'transparent',
+                                color: viewMode === 'route' ? '#D4AF37' : '#9E9182',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
-                                gap: '4px',
+                                gap: '6px',
                                 fontSize: '0.8125rem',
                                 fontWeight: 700,
+                                boxShadow: viewMode === 'route' ? 'inset 0 0 0 1px rgba(212, 175, 55, 0.3)' : 'none',
                             }}
                         >
-                            <Route size={15} />
+                            <Route size={14} />
                             <span>Route Plan</span>
                         </button>
                     </div>
 
                     <button
-                        className="btn btn-secondary"
+                        type="button"
                         onClick={() => {
                             setShowClusterModal(true);
                             if (!clusterResult) handleRunClustering();
                         }}
-                        style={{ minHeight: '40px', borderColor: '#8B5CF6', color: '#6D28D9', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}
+                        style={{
+                            minHeight: '38px',
+                            padding: '8px 14px',
+                            borderRadius: '8px',
+                            background: 'rgba(139, 92, 246, 0.12)',
+                            border: '1px solid rgba(139, 92, 246, 0.35)',
+                            color: '#DDD6FE',
+                            fontWeight: 700,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontSize: '0.8125rem',
+                            cursor: 'pointer',
+                        }}
                     >
-                        <Compass size={16} /> AI Territory Split
+                        <Compass size={15} style={{ color: '#A78BFA' }} /> Territory Split
                     </button>
-                    <button className="btn btn-secondary" onClick={() => fileRef.current?.click()} style={{ minHeight: '40px' }}>
-                        <Upload size={16} /> Import CSV
+                    <button
+                        type="button"
+                        onClick={() => fileRef.current?.click()}
+                        style={{
+                            minHeight: '38px',
+                            padding: '8px 14px',
+                            borderRadius: '8px',
+                            background: '#1F1209',
+                            border: '1px solid rgba(212, 175, 55, 0.2)',
+                            color: '#E8D8C4',
+                            fontWeight: 700,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontSize: '0.8125rem',
+                            cursor: 'pointer',
+                        }}
+                    >
+                        <Upload size={15} style={{ color: '#D4AF37' }} /> Import CSV
                     </button>
-                    <button className="btn btn-primary" onClick={() => setShowAddModal(true)} style={{ minHeight: '40px' }}>
-                        <Plus size={16} /> Add Household
+                    <button
+                        type="button"
+                        onClick={() => setShowAddModal(true)}
+                        style={{
+                            minHeight: '38px',
+                            padding: '8px 16px',
+                            borderRadius: '8px',
+                            background: 'linear-gradient(135deg, #D4AF37, #996515)',
+                            color: '#120500',
+                            border: 'none',
+                            fontWeight: 800,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontSize: '0.8125rem',
+                            cursor: 'pointer',
+                            boxShadow: '0 2px 8px rgba(212, 175, 55, 0.25)',
+                        }}
+                    >
+                        <Plus size={15} strokeWidth={2.5} /> Add Household
                     </button>
                 </div>
             </div>
 
             {/* Overall Progress Card */}
-            <div className="card" style={{ marginBottom: '20px', padding: '16px 20px', backgroundColor: '#FFFFFF', border: '1px solid #E0E0E0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#424242' }}>Neighborhood Coverage Progress</span>
-                    <span style={{ fontSize: '0.875rem', fontWeight: 800, color: '#1B5E20' }}>{progress}% Complete</span>
+            <div
+                style={{
+                    position: 'relative',
+                    marginBottom: '20px',
+                    padding: '18px 22px',
+                    background: 'linear-gradient(145deg, #1C0F07, #130702)',
+                    border: '1px solid rgba(212, 175, 55, 0.22)',
+                    borderRadius: '12px',
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
+                }}
+            >
+                <div style={{ position: 'absolute', top: 0, left: '10%', right: '10%', height: '1px', background: 'linear-gradient(90deg, transparent, #D4AF37, transparent)' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                    <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#D4AF37', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                        Neighborhood Collection Progress (পাড়া কভারেজ)
+                    </span>
+                    <span style={{ fontSize: '1rem', fontWeight: 800, color: '#FFF8F0', fontFamily: "'Playfair Display', serif" }}>
+                        {progress}% Complete
+                    </span>
                 </div>
-                <div className="progress-bar" style={{ height: '10px', backgroundColor: '#E0E0E0', borderRadius: '5px', overflow: 'hidden' }}>
-                    <div className="progress-fill" style={{ width: `${progress}%`, backgroundColor: '#1B5E20', height: '100%' }} />
+                <div style={{ height: '8px', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: '4px', overflow: 'hidden' }}>
+                    <div style={{ width: `${progress}%`, background: 'linear-gradient(90deg, #D4AF37, #2D8A58)', height: '100%', borderRadius: '4px', transition: 'width 0.6s ease' }} />
                 </div>
-                <div style={{ display: 'flex', gap: '24px', marginTop: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8125rem', color: '#2E7D32', fontWeight: 700 }}>
+                <div style={{ display: 'flex', gap: '24px', marginTop: '14px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8125rem', color: '#6EE7B7', fontWeight: 700 }}>
                         <CheckCircle size={15} /> {collectedCount} Households Collected
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8125rem', color: '#E65100', fontWeight: 700 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8125rem', color: '#FCD34D', fontWeight: 700 }}>
                         <Clock size={15} /> {totalHouses - collectedCount} Households Remaining
                     </div>
                 </div>
             </div>
 
             {/* Interactive Google Map */}
-            <div className="card" style={{ marginBottom: '20px', overflow: 'hidden', border: '1px solid #E0E0E0', borderRadius: '8px' }}>
+            <div
+                style={{
+                    marginBottom: '20px',
+                    overflow: 'hidden',
+                    border: '1px solid rgba(212, 175, 55, 0.2)',
+                    borderRadius: '12px',
+                    background: '#130702',
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
+                }}
+            >
                 {isLoadingAppData ? (
                     <div className="skeleton" style={{ height: '360px' }} />
                 ) : (
@@ -830,16 +914,33 @@ export default function Houses() {
             </div>
 
             {/* Search Bar */}
-            <div style={{ backgroundColor: '#FFFFFF', padding: '14px 18px', borderRadius: '8px 8px 0 0', border: '1px solid #E0E0E0', borderBottom: 'none' }}>
-                <div style={{ position: 'relative', maxWidth: '360px' }}>
-                    <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#757575' }} />
+            <div
+                style={{
+                    background: 'linear-gradient(145deg, #1C0F07, #150A03)',
+                    padding: '14px 20px',
+                    borderRadius: '12px 12px 0 0',
+                    border: '1px solid rgba(212, 175, 55, 0.2)',
+                    borderBottom: 'none',
+                }}
+            >
+                <div style={{ position: 'relative', maxWidth: '400px' }}>
+                    <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#9E9182' }} />
                     <input
                         type="text"
                         placeholder="Search by address, family name, or zone..."
-                        className="form-input"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        style={{ paddingLeft: '38px', minHeight: '44px', fontSize: '0.875rem', width: '100%', borderRadius: '6px', border: '1px solid #BDBDBD' }}
+                        style={{
+                            paddingLeft: '38px',
+                            minHeight: '42px',
+                            fontSize: '0.875rem',
+                            width: '100%',
+                            borderRadius: '8px',
+                            background: '#0D0501',
+                            border: '1px solid rgba(212, 175, 55, 0.22)',
+                            color: '#FFF8F0',
+                            outline: 'none',
+                        }}
                     />
                 </div>
             </div>
@@ -848,17 +949,17 @@ export default function Houses() {
             {viewMode === 'cards' && (
                 <div
                     style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderRadius: '0 0 8px 8px',
-                        padding: '16px',
+                        background: '#130702',
+                        border: '1px solid rgba(212, 175, 55, 0.2)',
+                        borderRadius: '0 0 12px 12px',
+                        padding: '18px',
                         display: 'grid',
                         gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
                         gap: '16px',
                     }}
                 >
                     {filtered.length === 0 ? (
-                        <div style={{ padding: '36px', textAlign: 'center', color: '#757575', gridColumn: '1 / -1' }}>
+                        <div style={{ padding: '48px', textAlign: 'center', color: '#9E9182', gridColumn: '1 / -1' }}>
                             No households found matching your search.
                         </div>
                     ) : (
@@ -869,26 +970,27 @@ export default function Houses() {
                                 <div
                                     key={h.id}
                                     style={{
-                                        border: '1px solid #E0E0E0',
-                                        borderLeft: `5px solid ${isCollected ? '#2E7D32' : '#E65100'}`,
-                                        borderRadius: '8px',
-                                        padding: '16px',
-                                        backgroundColor: '#FAFAFA',
+                                        position: 'relative',
+                                        border: '1px solid rgba(212, 175, 55, 0.15)',
+                                        borderLeft: `4px solid ${isCollected ? '#2D8A58' : '#C97B2A'}`,
+                                        borderRadius: '10px',
+                                        padding: '16px 18px',
+                                        background: 'linear-gradient(145deg, #1C0F07, #150903)',
                                         display: 'flex',
                                         flexDirection: 'column',
                                         justifyContent: 'space-between',
-                                        gap: '12px',
-                                        boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                                        gap: '14px',
+                                        boxShadow: '0 3px 12px rgba(0,0,0,0.3)',
                                     }}
                                 >
                                     <div>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                                             <div>
-                                                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#1B5E20' }}>
+                                                <h3 style={{ margin: 0, fontSize: '1.0625rem', fontWeight: 800, color: '#FFF8F0', fontFamily: "'Playfair Display', serif" }}>
                                                     {h.donor || 'Neighborhood Resident'}
                                                 </h3>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8125rem', color: '#424242', marginTop: '2px' }}>
-                                                    <MapPin size={13} color="#757575" />
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.8125rem', color: '#A89F91', marginTop: '3px' }}>
+                                                    <MapPin size={13} style={{ color: '#D4AF37', flexShrink: 0 }} />
                                                     <span>{h.address}</span>
                                                 </div>
                                             </div>
@@ -898,50 +1000,65 @@ export default function Houses() {
                                                     fontWeight: 800,
                                                     padding: '3px 8px',
                                                     borderRadius: '4px',
-                                                    backgroundColor: isCollected ? '#E8F5E9' : '#FFF9C4',
-                                                    color: isCollected ? '#2E7D32' : '#E65100',
-                                                    border: `1px solid ${isCollected ? '#2E7D32' : '#F9A825'}`,
+                                                    backgroundColor: isCollected ? 'rgba(45, 138, 88, 0.15)' : 'rgba(201, 123, 42, 0.15)',
+                                                    color: isCollected ? '#6EE7B7' : '#FCD34D',
+                                                    border: `1px solid ${isCollected ? 'rgba(45, 138, 88, 0.4)' : 'rgba(201, 123, 42, 0.4)'}`,
+                                                    letterSpacing: '0.04em',
                                                 }}
                                             >
-                                                {isCollected ? 'COLLECTED' : 'PENDING'}
+                                                {isCollected ? '✓ COLLECTED' : '⏳ PENDING'}
                                             </span>
                                         </div>
 
-                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '12px', fontSize: '0.75rem', backgroundColor: '#FFFFFF', padding: '8px 10px', borderRadius: '6px', border: '1px solid #E0E0E0' }}>
+                                        <div
+                                            style={{
+                                                display: 'grid',
+                                                gridTemplateColumns: '1fr 1fr',
+                                                gap: '8px',
+                                                marginTop: '12px',
+                                                fontSize: '0.75rem',
+                                                backgroundColor: 'rgba(0,0,0,0.3)',
+                                                padding: '10px 12px',
+                                                borderRadius: '8px',
+                                                border: '1px solid rgba(212, 175, 55, 0.12)',
+                                            }}
+                                        >
                                             <div>
-                                                <span style={{ color: '#757575', display: 'block' }}>Expected / Prev Yr</span>
-                                                <strong style={{ color: '#212121', fontSize: '0.875rem' }}>{formatIndianCurrency(expected)}</strong>
+                                                <span style={{ color: '#8F8272', display: 'block', fontSize: '0.6875rem' }}>Expected / Prev Yr</span>
+                                                <strong style={{ color: '#FFF8F0', fontSize: '0.9375rem', fontFamily: "'Playfair Display', serif" }}>
+                                                    {formatIndianCurrency(expected)}
+                                                </strong>
                                             </div>
                                             <div>
-                                                <span style={{ color: '#6D28D9', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
-                                                    <Sparkles size={11} color="#8B5CF6" /> 🤖 AI Target (2026)
+                                                <span style={{ color: '#D4AF37', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600, fontSize: '0.6875rem' }}>
+                                                    <Sparkles size={11} style={{ color: '#D4AF37' }} /> Target (2026)
                                                 </span>
-                                                <strong style={{ color: '#6D28D9', fontSize: '0.875rem' }}>
+                                                <strong style={{ color: '#D4AF37', fontSize: '0.9375rem', fontFamily: "'Playfair Display', serif" }}>
                                                     {formatIndianCurrency(Math.round((expected * 1.09) / 50) * 50)}
                                                 </strong>
                                             </div>
                                         </div>
 
-                                        <div style={{ marginTop: '8px', display: 'flex', gap: '10px', fontSize: '0.6875rem', color: '#616161' }}>
-                                            <span>Visited: <strong>{h.last_visit_date || 'Not visited yet'}</strong></span>
+                                        <div style={{ marginTop: '10px', display: 'flex', gap: '12px', fontSize: '0.6875rem', color: '#8F8272' }}>
+                                            <span>Visited: <strong style={{ color: '#C8BEAE' }}>{h.last_visit_date || 'Not visited'}</strong></span>
                                             {h.next_followup_date && (
-                                                <span style={{ color: '#E65100' }}>Follow-up: <strong>{h.next_followup_date}</strong></span>
+                                                <span style={{ color: '#FCD34D' }}>Follow-up: <strong>{h.next_followup_date}</strong></span>
                                             )}
                                         </div>
                                     </div>
 
-                                    {/* Action Buttons — Min 44px touch targets */}
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', paddingTop: '8px', borderTop: '1px solid #E0E0E0' }}>
+                                    {/* Action Buttons */}
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', paddingTop: '10px', borderTop: '1px solid rgba(212, 175, 55, 0.1)' }}>
                                         <button
                                             type="button"
                                             onClick={() => handleMarkVisited(h)}
                                             style={{
-                                                minHeight: '44px',
+                                                minHeight: '40px',
                                                 padding: '4px 6px',
-                                                backgroundColor: '#FFFFFF',
-                                                border: '1px solid #2E7D32',
-                                                color: '#2E7D32',
-                                                borderRadius: '4px',
+                                                backgroundColor: 'rgba(45, 138, 88, 0.1)',
+                                                border: '1px solid rgba(45, 138, 88, 0.35)',
+                                                color: '#6EE7B7',
+                                                borderRadius: '6px',
                                                 fontWeight: 700,
                                                 fontSize: '0.6875rem',
                                                 cursor: 'pointer',
@@ -959,12 +1076,12 @@ export default function Houses() {
                                             type="button"
                                             onClick={() => handleOpenSchedule(h)}
                                             style={{
-                                                minHeight: '44px',
+                                                minHeight: '40px',
                                                 padding: '4px 6px',
-                                                backgroundColor: '#FFFFFF',
-                                                border: '1px solid #1565C0',
-                                                color: '#1565C0',
-                                                borderRadius: '4px',
+                                                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                                                border: '1px solid rgba(59, 130, 246, 0.35)',
+                                                color: '#93C5FD',
+                                                borderRadius: '6px',
                                                 fontWeight: 700,
                                                 fontSize: '0.6875rem',
                                                 cursor: 'pointer',
@@ -982,12 +1099,13 @@ export default function Houses() {
                                             type="button"
                                             onClick={() => toggleHouseCollected(h.id)}
                                             style={{
-                                                minHeight: '44px',
+                                                minHeight: '40px',
                                                 padding: '4px 6px',
-                                                backgroundColor: isCollected ? '#E0E0E0' : '#1B5E20',
+                                                backgroundColor: isCollected ? 'rgba(255, 255, 255, 0.08)' : 'linear-gradient(135deg, #D4AF37, #996515)',
+                                                background: isCollected ? 'rgba(255, 255, 255, 0.08)' : 'linear-gradient(135deg, #D4AF37, #996515)',
                                                 border: 'none',
-                                                color: isCollected ? '#424242' : '#FFFFFF',
-                                                borderRadius: '4px',
+                                                color: isCollected ? '#C8BEAE' : '#120500',
+                                                borderRadius: '6px',
                                                 fontWeight: 800,
                                                 fontSize: '0.6875rem',
                                                 cursor: 'pointer',
@@ -1006,45 +1124,62 @@ export default function Houses() {
                 </div>
             )}
 
-            {/* VIEW 2: DENSE TABLE VIEW */}
+            {/* VIEW 2: DENSE LEDGER TABLE VIEW (ঐতিহ্যবাহী খাতা) */}
             {viewMode === 'table' && (
-                <div className="card" style={{ border: '1px solid #E0E0E0', borderTop: 'none', borderRadius: '0 0 8px 8px', overflow: 'hidden' }}>
+                <div
+                    style={{
+                        background: 'linear-gradient(145deg, #1C0F07, #130702)',
+                        border: '1px solid rgba(212, 175, 55, 0.2)',
+                        borderTop: 'none',
+                        borderRadius: '0 0 12px 12px',
+                        overflow: 'hidden',
+                        boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
+                    }}
+                >
                     <div className="table-wrapper">
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
                             <thead>
-                                <tr style={{ backgroundColor: '#F5F5F5', borderBottom: '2px solid #E0E0E0', textAlign: 'left' }}>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Address</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Household Head</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Phone</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Zone</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'right' }}>Expected Amount</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Last Visit</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Status</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'center' }}>Actions</th>
+                                <tr style={{ backgroundColor: '#120601', borderBottom: '1px solid rgba(212, 175, 55, 0.25)', textAlign: 'left' }}>
+                                    <th style={{ padding: '12px 16px', fontWeight: 800, color: '#D4AF37', letterSpacing: '0.04em' }}>Address</th>
+                                    <th style={{ padding: '12px 16px', fontWeight: 800, color: '#D4AF37', letterSpacing: '0.04em' }}>Household Head</th>
+                                    <th style={{ padding: '12px 16px', fontWeight: 800, color: '#D4AF37', letterSpacing: '0.04em' }}>Phone</th>
+                                    <th style={{ padding: '12px 16px', fontWeight: 800, color: '#D4AF37', letterSpacing: '0.04em' }}>Zone</th>
+                                    <th style={{ padding: '12px 16px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', letterSpacing: '0.04em' }}>Target Due</th>
+                                    <th style={{ padding: '12px 16px', fontWeight: 800, color: '#D4AF37', letterSpacing: '0.04em' }}>Last Visit</th>
+                                    <th style={{ padding: '12px 16px', fontWeight: 800, color: '#D4AF37', letterSpacing: '0.04em' }}>Status</th>
+                                    <th style={{ padding: '12px 16px', fontWeight: 800, color: '#D4AF37', textAlign: 'center', letterSpacing: '0.04em' }}>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {filtered.map((h) => {
+                                {filtered.map((h, i) => {
                                     const isCollected = h.collected || h.is_collected;
                                     const expected = h.expected_amount || h.lastYear || 1500;
                                     return (
-                                        <tr key={h.id} style={{ borderBottom: '1px solid #E0E0E0' }}>
-                                            <td style={{ padding: '12px 14px' }}>
+                                        <tr
+                                            key={h.id}
+                                            style={{
+                                                backgroundColor: i % 2 === 0 ? 'rgba(0,0,0,0.15)' : 'rgba(212, 175, 55, 0.02)',
+                                                borderBottom: '1px solid rgba(212, 175, 55, 0.08)',
+                                            }}
+                                        >
+                                            <td style={{ padding: '12px 16px' }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                    <MapPin size={14} style={{ color: isCollected ? '#2E7D32' : '#757575', flexShrink: 0 }} />
-                                                    <span style={{ fontWeight: 600 }}>{h.address}</span>
+                                                    <MapPin size={14} style={{ color: isCollected ? '#6EE7B7' : '#D4AF37', flexShrink: 0 }} />
+                                                    <span style={{ fontWeight: 600, color: '#FFF8F0' }}>{h.address}</span>
                                                 </div>
                                             </td>
-                                            <td style={{ padding: '12px 14px', fontWeight: 700, color: '#1B5E20' }}>{h.donor}</td>
-                                            <td style={{ padding: '12px 14px', color: '#616161' }}>{h.phone}</td>
-                                            <td style={{ padding: '12px 14px' }}>{h.zone}</td>
-                                            <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 700 }}>
+                                            <td style={{ padding: '12px 16px', fontWeight: 700, color: '#FFF8F0', fontFamily: "'Playfair Display', serif" }}>
+                                                {h.donor}
+                                            </td>
+                                            <td style={{ padding: '12px 16px', color: '#A89F91', fontFamily: 'monospace' }}>{h.phone}</td>
+                                            <td style={{ padding: '12px 16px', color: '#D4AF37', fontSize: '0.75rem', fontWeight: 700 }}>{h.zone}</td>
+                                            <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 800, color: '#FFF8F0', fontFamily: "'Playfair Display', serif", fontSize: '0.9375rem' }}>
                                                 {formatIndianCurrency(expected)}
                                             </td>
-                                            <td style={{ padding: '12px 14px', color: '#616161' }}>
+                                            <td style={{ padding: '12px 16px', color: '#8F8272', fontSize: '0.75rem' }}>
                                                 {h.last_visit_date || '—'}
                                             </td>
-                                            <td style={{ padding: '12px 14px' }}>
+                                            <td style={{ padding: '12px 16px' }}>
                                                 <span
                                                     style={{
                                                         display: 'inline-block',
@@ -1052,25 +1187,26 @@ export default function Houses() {
                                                         borderRadius: '4px',
                                                         fontSize: '0.6875rem',
                                                         fontWeight: 800,
-                                                        backgroundColor: isCollected ? '#E8F5E9' : '#FFF9C4',
-                                                        color: isCollected ? '#2E7D32' : '#E65100',
+                                                        backgroundColor: isCollected ? 'rgba(45, 138, 88, 0.15)' : 'rgba(201, 123, 42, 0.15)',
+                                                        color: isCollected ? '#6EE7B7' : '#FCD34D',
+                                                        border: `1px solid ${isCollected ? 'rgba(45, 138, 88, 0.4)' : 'rgba(201, 123, 42, 0.4)'}`,
                                                     }}
                                                 >
-                                                    {isCollected ? 'Collected' : 'Pending'}
+                                                    {isCollected ? '✓ Collected' : '⏳ Pending'}
                                                 </span>
                                             </td>
-                                            <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                                            <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                                                 <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleOpenSchedule(h)}
                                                         style={{
-                                                            minHeight: '36px',
-                                                            padding: '4px 8px',
-                                                            backgroundColor: '#E3F2FD',
-                                                            color: '#1565C0',
-                                                            border: 'none',
-                                                            borderRadius: '4px',
+                                                            minHeight: '32px',
+                                                            padding: '4px 10px',
+                                                            backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                                                            color: '#93C5FD',
+                                                            border: '1px solid rgba(59, 130, 246, 0.3)',
+                                                            borderRadius: '6px',
                                                             fontWeight: 700,
                                                             fontSize: '0.75rem',
                                                             cursor: 'pointer',
@@ -1082,13 +1218,13 @@ export default function Houses() {
                                                         type="button"
                                                         onClick={() => toggleHouseCollected(h.id)}
                                                         style={{
-                                                            minHeight: '36px',
-                                                            padding: '4px 10px',
-                                                            backgroundColor: isCollected ? '#E0E0E0' : '#1B5E20',
-                                                            color: isCollected ? '#424242' : '#FFFFFF',
+                                                            minHeight: '32px',
+                                                            padding: '4px 12px',
+                                                            background: isCollected ? 'rgba(255,255,255,0.08)' : 'linear-gradient(135deg, #D4AF37, #996515)',
+                                                            color: isCollected ? '#C8BEAE' : '#120500',
                                                             border: 'none',
-                                                            borderRadius: '4px',
-                                                            fontWeight: 700,
+                                                            borderRadius: '6px',
+                                                            fontWeight: 800,
                                                             fontSize: '0.75rem',
                                                             cursor: 'pointer',
                                                         }}
@@ -1110,13 +1246,23 @@ export default function Houses() {
             {viewMode === 'route' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '4px' }}>
                     {/* Route Planning Header Card */}
-                    <div className="card" style={{ padding: '16px 20px', backgroundColor: '#FFFFFF', border: '1px solid #E0E0E0', borderRadius: '8px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                    <div
+                        style={{
+                            position: 'relative',
+                            padding: '20px 24px',
+                            background: 'linear-gradient(145deg, #1C0F07, #130702)',
+                            border: '1px solid rgba(212, 175, 55, 0.25)',
+                            borderRadius: '12px',
+                            boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
+                        }}
+                    >
+                        <div style={{ position: 'absolute', top: 0, left: '10%', right: '10%', height: '1px', background: 'linear-gradient(90deg, transparent, #D4AF37, transparent)' }} />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
                             <div>
-                                <h3 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 800, color: '#1B5E20', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <Route size={20} /> Secretary Field Route & Stop Optimizer
+                                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#FFF8F0', display: 'flex', alignItems: 'center', gap: '8px', fontFamily: "'Playfair Display', serif" }}>
+                                    <Route size={20} style={{ color: '#D4AF37' }} /> Secretary Field Route & Stop Optimizer
                                 </h3>
-                                <p style={{ margin: '4px 0 0', fontSize: '0.8125rem', color: '#616161' }}>
+                                <p style={{ margin: '4px 0 0', fontSize: '0.8125rem', color: '#A89F91' }}>
                                     Sequential door-to-door itinerary ordered by nearest-neighbor distance and pending collection priority.
                                 </p>
                             </div>
@@ -1124,8 +1270,20 @@ export default function Houses() {
                                 type="button"
                                 onClick={handleLoadRoutePlan}
                                 disabled={routeOptimizing}
-                                className="btn btn-primary"
-                                style={{ minHeight: '40px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}
+                                style={{
+                                    minHeight: '40px',
+                                    padding: '8px 16px',
+                                    borderRadius: '8px',
+                                    background: 'linear-gradient(135deg, #D4AF37, #996515)',
+                                    color: '#120500',
+                                    border: 'none',
+                                    fontWeight: 800,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    cursor: 'pointer',
+                                    boxShadow: '0 2px 8px rgba(212, 175, 55, 0.25)',
+                                }}
                             >
                                 {routeOptimizing ? <Loader2 className="animate-spin" size={16} /> : <Compass size={16} />}
                                 {routeOptimizing ? 'Recomputing Itinerary...' : 'Recompute Route Sequence'}
@@ -1133,22 +1291,22 @@ export default function Houses() {
                         </div>
 
                         {optimizedRoute && (
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #E5E7EB' }}>
-                                <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', padding: '10px 14px', borderRadius: '6px' }}>
-                                    <span style={{ fontSize: '0.75rem', color: '#166534', fontWeight: 700, display: 'block' }}>Total Planned Stops</span>
-                                    <strong style={{ fontSize: '1.25rem', color: '#14532D' }}>{optimizedRoute.summary?.total_stops || 0} Households</strong>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginTop: '18px', paddingTop: '18px', borderTop: '1px solid rgba(212, 175, 55, 0.15)' }}>
+                                <div style={{ backgroundColor: 'rgba(45, 138, 88, 0.1)', border: '1px solid rgba(45, 138, 88, 0.3)', padding: '12px 16px', borderRadius: '8px' }}>
+                                    <span style={{ fontSize: '0.75rem', color: '#6EE7B7', fontWeight: 700, display: 'block' }}>Total Planned Stops</span>
+                                    <strong style={{ fontSize: '1.25rem', color: '#FFF8F0', fontFamily: "'Playfair Display', serif" }}>{optimizedRoute.summary?.total_stops || 0} Households</strong>
                                 </div>
-                                <div style={{ backgroundColor: '#FEF3C7', border: '1px solid #FDE68A', padding: '10px 14px', borderRadius: '6px' }}>
-                                    <span style={{ fontSize: '0.75rem', color: '#92400E', fontWeight: 700, display: 'block' }}>Target Collection</span>
-                                    <strong style={{ fontSize: '1.25rem', color: '#78350F' }}>{formatIndianCurrency(optimizedRoute.summary?.total_pending_target || 0)}</strong>
+                                <div style={{ backgroundColor: 'rgba(212, 175, 55, 0.1)', border: '1px solid rgba(212, 175, 55, 0.3)', padding: '12px 16px', borderRadius: '8px' }}>
+                                    <span style={{ fontSize: '0.75rem', color: '#D4AF37', fontWeight: 700, display: 'block' }}>Target Collection</span>
+                                    <strong style={{ fontSize: '1.25rem', color: '#FFF8F0', fontFamily: "'Playfair Display', serif" }}>{formatIndianCurrency(optimizedRoute.summary?.total_pending_target || 0)}</strong>
                                 </div>
-                                <div style={{ backgroundColor: '#F5F3FF', border: '1px solid #DDD6FE', padding: '10px 14px', borderRadius: '6px' }}>
-                                    <span style={{ fontSize: '0.75rem', color: '#5B21B6', fontWeight: 700, display: 'block' }}>Est. Walking Loop</span>
-                                    <strong style={{ fontSize: '1.25rem', color: '#4C1D95' }}>~{optimizedRoute.summary?.estimated_total_km || 3.2} km</strong>
+                                <div style={{ backgroundColor: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.3)', padding: '12px 16px', borderRadius: '8px' }}>
+                                    <span style={{ fontSize: '0.75rem', color: '#DDD6FE', fontWeight: 700, display: 'block' }}>Est. Walking Loop</span>
+                                    <strong style={{ fontSize: '1.25rem', color: '#FFF8F0', fontFamily: "'Playfair Display', serif" }}>~{optimizedRoute.summary?.estimated_total_km || 3.2} km</strong>
                                 </div>
-                                <div style={{ backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', padding: '10px 14px', borderRadius: '6px' }}>
-                                    <span style={{ fontSize: '0.75rem', color: '#1E40AF', fontWeight: 700, display: 'block' }}>Est. Field Duration</span>
-                                    <strong style={{ fontSize: '1.25rem', color: '#1E3A8A' }}>~{optimizedRoute.summary?.estimated_duration_mins || 60} mins</strong>
+                                <div style={{ backgroundColor: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.3)', padding: '12px 16px', borderRadius: '8px' }}>
+                                    <span style={{ fontSize: '0.75rem', color: '#93C5FD', fontWeight: 700, display: 'block' }}>Est. Field Duration</span>
+                                    <strong style={{ fontSize: '1.25rem', color: '#FFF8F0', fontFamily: "'Playfair Display', serif" }}>~{optimizedRoute.summary?.estimated_duration_mins || 60} mins</strong>
                                 </div>
                             </div>
                         )}
@@ -1160,66 +1318,69 @@ export default function Houses() {
                             <div
                                 key={stop.house_id || idx}
                                 style={{
-                                    backgroundColor: '#FFFFFF',
-                                    border: '1px solid #E5E7EB',
-                                    borderLeft: '5px solid #1B5E20',
-                                    borderRadius: '8px',
+                                    position: 'relative',
+                                    backgroundColor: 'linear-gradient(145deg, #1C0F07, #150903)',
+                                    background: 'linear-gradient(145deg, #1C0F07, #150903)',
+                                    border: '1px solid rgba(212, 175, 55, 0.2)',
+                                    borderLeft: '4px solid #D4AF37',
+                                    borderRadius: '10px',
                                     padding: '16px 20px',
                                     display: 'flex',
                                     justifyContent: 'space-between',
                                     alignItems: 'center',
                                     flexWrap: 'wrap',
-                                    gap: '12px',
-                                    boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                                    gap: '14px',
+                                    boxShadow: '0 4px 14px rgba(0,0,0,0.3)',
                                 }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                                     <div
                                         style={{
-                                            width: '36px',
-                                            height: '36px',
+                                            width: '38px',
+                                            height: '38px',
                                             borderRadius: '50%',
-                                            backgroundColor: '#1B5E20',
-                                            color: '#FFFFFF',
+                                            background: 'linear-gradient(135deg, #D4AF37, #996515)',
+                                            color: '#120500',
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
                                             fontWeight: 800,
                                             fontSize: '1rem',
                                             flexShrink: 0,
+                                            boxShadow: '0 2px 6px rgba(212, 175, 55, 0.3)',
                                         }}
                                     >
                                         {stop.sequence || idx + 1}
                                     </div>
                                     <div>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#1F2937' }}>
+                                            <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#FFF8F0', fontFamily: "'Playfair Display', serif" }}>
                                                 {stop.donor_name}
                                             </h4>
-                                            <span style={{ fontSize: '0.6875rem', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', backgroundColor: '#FEF3C7', color: '#92400E' }}>
+                                            <span style={{ fontSize: '0.6875rem', fontWeight: 700, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(201, 123, 42, 0.15)', color: '#FCD34D', border: '1px solid rgba(201, 123, 42, 0.35)' }}>
                                                 PENDING
                                             </span>
                                         </div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8125rem', color: '#4B5563', marginTop: '2px' }}>
-                                            <MapPin size={13} color="#6B7280" />
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8125rem', color: '#A89F91', marginTop: '3px' }}>
+                                            <MapPin size={13} style={{ color: '#D4AF37' }} />
                                             <span>{stop.address}</span>
                                         </div>
                                         {stop.phone && (
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', color: '#6B7280', marginTop: '2px' }}>
-                                                <Phone size={12} color="#9CA3AF" />
-                                                <span>{stop.phone}</span>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', color: '#8F8272', marginTop: '2px' }}>
+                                                <Phone size={12} style={{ color: '#D4AF37' }} />
+                                                <span style={{ fontFamily: 'monospace' }}>{stop.phone}</span>
                                             </div>
                                         )}
                                     </div>
                                 </div>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
                                     <div style={{ textAlign: 'right' }}>
-                                        <span style={{ fontSize: '0.75rem', color: '#6B7280', display: 'block' }}>Expected Due</span>
-                                        <strong style={{ fontSize: '1.125rem', color: '#1B5E20', fontWeight: 800 }}>
+                                        <span style={{ fontSize: '0.75rem', color: '#8F8272', display: 'block' }}>Expected Due</span>
+                                        <strong style={{ fontSize: '1.1875rem', color: '#FFF8F0', fontWeight: 800, fontFamily: "'Playfair Display', serif" }}>
                                             {formatIndianCurrency(stop.pending_amount || 2000)}
                                         </strong>
-                                        <span style={{ fontSize: '0.6875rem', color: '#9CA3AF', display: 'block', marginTop: '2px' }}>
+                                        <span style={{ fontSize: '0.6875rem', color: '#D4AF37', display: 'block', marginTop: '2px' }}>
                                             +{stop.distance_from_prev_meters || 300}m (~{stop.est_walk_mins || 4} mins walk)
                                         </span>
                                     </div>
@@ -1229,21 +1390,33 @@ export default function Houses() {
                                             href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(stop.address)}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="btn btn-secondary"
-                                            style={{ minHeight: '36px', padding: '6px 10px', fontSize: '0.75rem', fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                            style={{
+                                                minHeight: '36px',
+                                                padding: '6px 12px',
+                                                fontSize: '0.75rem',
+                                                fontWeight: 700,
+                                                textDecoration: 'none',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '4px',
+                                                background: '#1F1209',
+                                                border: '1px solid rgba(212, 175, 55, 0.25)',
+                                                color: '#E8D8C4',
+                                                borderRadius: '6px',
+                                            }}
                                         >
-                                            <Navigation size={13} /> Maps
+                                            <Navigation size={13} style={{ color: '#D4AF37' }} /> Maps
                                         </a>
                                         <button
                                             type="button"
                                             onClick={() => toggleHouseCollected(stop.house_id)}
                                             style={{
                                                 minHeight: '36px',
-                                                padding: '6px 12px',
-                                                backgroundColor: '#1B5E20',
-                                                color: '#FFFFFF',
+                                                padding: '6px 14px',
+                                                background: 'linear-gradient(135deg, #D4AF37, #996515)',
+                                                color: '#120500',
                                                 border: 'none',
-                                                borderRadius: '4px',
+                                                borderRadius: '6px',
                                                 fontWeight: 800,
                                                 fontSize: '0.75rem',
                                                 cursor: 'pointer',
@@ -1261,3 +1434,4 @@ export default function Houses() {
         </div>
     );
 }
+

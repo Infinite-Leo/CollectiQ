@@ -1,510 +1,128 @@
-import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import {
-    Sparkles,
-    CheckCircle,
-    ArrowRight,
-    ArrowLeft,
-    Building2,
-    Calendar,
-    Target,
-    Upload,
-    Check,
-} from 'lucide-react';
-import { apiFetch } from '../utils/api';
+﻿import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Sparkles, CheckCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { formatIndianCurrency } from '../utils/indianNumberFormat';
+
+const IS = { width:'100%', minHeight:'48px', padding:'10px 14px', fontSize:'0.9375rem', borderRadius:'10px', border:'1.5px solid rgba(212,175,55,0.2)', background:'rgba(255,255,255,0.04)', color:'#F2E4CF', fontFamily:'Sora,sans-serif', outline:'none', transition:'border-color 0.15s', boxSizing:'border-box' };
+const LS = { display:'block', fontSize:'0.75rem', fontWeight:700, marginBottom:'6px', color:'rgba(212,175,55,0.65)', letterSpacing:'0.04em', textTransform:'uppercase' };
+const CS = { background:'rgba(22,10,4,0.92)', border:'1px solid rgba(212,175,55,0.18)', borderTop:'3px solid #C97B2A', borderRadius:'16px', padding:'32px', boxShadow:'0 12px 40px rgba(0,0,0,0.5)' };
+const PB = { minHeight:'48px', padding:'12px 24px', background:'linear-gradient(135deg,#C97B2A,#D4AF37)', color:'#fff', border:'none', borderRadius:'10px', fontWeight:800, fontSize:'0.9375rem', cursor:'pointer', display:'flex', alignItems:'center', gap:'8px', boxShadow:'0 4px 18px rgba(201,123,42,0.4)', fontFamily:'Sora,sans-serif' };
+const GB = { minHeight:'48px', padding:'8px 16px', background:'rgba(255,255,255,0.04)', border:'1px solid rgba(212,175,55,0.2)', borderRadius:'10px', fontWeight:700, fontSize:'0.875rem', cursor:'pointer', color:'rgba(212,175,55,0.7)', display:'flex', alignItems:'center', gap:'6px', fontFamily:'Sora,sans-serif' };
 
 export default function Onboarding() {
     const navigate = useNavigate();
-    const [step, setStep] = useState(1); // 1: Org, 2: Campaign, 3: Import or Blank
-
-    // Org details
+    const [step, setStep] = useState(1);
     const [orgName, setOrgName] = useState('Ballygunge Cultural Association');
     const [city, setCity] = useState('Kolkata, West Bengal');
     const [establishedYear, setEstablishedYear] = useState('1972');
-
-    // Campaign details
     const [campaignName, setCampaignName] = useState('Durga Puja 2026');
     const [targetAmount, setTargetAmount] = useState('700000');
     const [startDate, setStartDate] = useState('2026-09-01');
     const [endDate, setEndDate] = useState('2026-10-25');
 
     const handleFinish = () => {
-        // Save initial preferences to localStorage
         localStorage.setItem('collectiq_org_name', orgName);
         localStorage.setItem('collectiq_active_campaign', campaignName);
         localStorage.setItem('collectiq_target_amount', targetAmount);
         navigate('/dashboard');
     };
 
+    const STEPS = [{ s:1, label:'Committee' }, { s:2, label:'Campaign' }, { s:3, label:'Get Started' }];
+
     return (
-        <div style={{ maxWidth: '720px', margin: '40px auto', padding: '0 20px', paddingBottom: '60px' }}>
-            {/* Header / Brand */}
-            <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-                <div
-                    style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        width: '56px',
-                        height: '56px',
-                        borderRadius: '12px',
-                        backgroundColor: '#1B5E20',
-                        color: '#FFFFFF',
-                        marginBottom: '12px',
-                    }}
-                >
-                    <Sparkles size={28} />
+        <div style={{ minHeight:'100vh', background:'radial-gradient(ellipse at 20% 20%,rgba(201,123,42,0.1) 0%,transparent 50%),radial-gradient(ellipse at 80% 80%,rgba(212,175,55,0.07) 0%,transparent 50%),#0F0906', display:'flex', alignItems:'center', justifyContent:'center', padding:'40px 20px', fontFamily:'Sora,sans-serif' }}>
+        <div style={{ width:'100%', maxWidth:'680px' }}>
+            {/* Brand */}
+            <div style={{ textAlign:'center', marginBottom:'36px' }}>
+                <div style={{ display:'inline-flex', alignItems:'center', justifyContent:'center', width:'64px', height:'64px', borderRadius:'18px', background:'linear-gradient(135deg,#C97B2A,#D4AF37)', color:'#fff', marginBottom:'16px', boxShadow:'0 8px 28px rgba(201,123,42,0.45)' }}>
+                    <Sparkles size={30} />
                 </div>
-                <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#1B5E20', margin: '0 0 6px' }}>
-                    Welcome to CollectiQ
-                </h1>
-                <p style={{ fontSize: '0.9375rem', color: '#616161', margin: 0 }}>
-                    Let’s get your puja committee and festival campaign set up in 2 minutes
-                </p>
+                <h1 style={{ fontFamily:"'Playfair Display',serif", fontSize:'2rem', fontWeight:800, color:'#D4AF37', margin:'0 0 8px', letterSpacing:'-0.02em' }}>Welcome to CollectiQ</h1>
+                <p style={{ fontSize:'0.9375rem', color:'rgba(251,245,230,0.5)', margin:0 }}>Set up your puja committee and festival campaign in 2 minutes</p>
             </div>
 
-            {/* Step Indicator */}
-            <div
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '16px',
-                    marginBottom: '28px',
-                }}
-            >
-                {[
-                    { s: 1, label: 'Committee' },
-                    { s: 2, label: 'Festival Campaign' },
-                    { s: 3, label: 'Get Started' },
-                ].map((item) => (
-                    <div
-                        key={item.s}
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            fontWeight: 700,
-                            fontSize: '0.8125rem',
-                            color: step >= item.s ? '#1B5E20' : '#9E9E9E',
-                        }}
-                    >
-                        <div
-                            style={{
-                                width: '26px',
-                                height: '26px',
-                                borderRadius: '50%',
-                                backgroundColor: step >= item.s ? '#1B5E20' : '#E0E0E0',
-                                color: step >= item.s ? '#FFFFFF' : '#757575',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: '0.75rem',
-                            }}
-                        >
-                            {step > item.s ? '✓' : item.s}
+            {/* Steps */}
+            <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:'4px', marginBottom:'28px' }}>
+                {STEPS.map((item, idx) => (
+                    <div key={item.s} style={{ display:'flex', alignItems:'center', gap:'4px' }}>
+                        <div style={{ display:'flex', alignItems:'center', gap:'8px' }}>
+                            <div style={{ width:'28px', height:'28px', borderRadius:'50%', background: step>item.s?'linear-gradient(135deg,#2D8A58,#4BD688)':step===item.s?'linear-gradient(135deg,#C97B2A,#D4AF37)':'rgba(255,255,255,0.06)', border:step>=item.s?'none':'1px solid rgba(212,175,55,0.2)', color:step>=item.s?'#fff':'rgba(212,175,55,0.4)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'0.75rem', fontWeight:800, flexShrink:0, boxShadow:step===item.s?'0 4px 14px rgba(201,123,42,0.35)':'none' }}>
+                                {step>item.s?<CheckCircle size={13}/>:item.s}
+                            </div>
+                            <span style={{ fontWeight:700, fontSize:'0.8125rem', color:step>=item.s?'#D4AF37':'rgba(212,175,55,0.35)' }}>{item.label}</span>
                         </div>
-                        <span>{item.label}</span>
+                        {idx < STEPS.length-1 && <div style={{ width:'32px', height:'1px', background:step>item.s?'rgba(212,175,55,0.45)':'rgba(212,175,55,0.12)', margin:'0 4px' }} />}
                     </div>
                 ))}
             </div>
 
-            {/* STEP 1: ORGANIZATION / COMMITTEE */}
+            {/* STEP 1 */}
             {step === 1 && (
-                <div
-                    style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: '4px solid #1B5E20',
-                        borderRadius: '8px',
-                        padding: '28px',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
-                    }}
-                >
-                    <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#212121', margin: '0 0 4px' }}>
-                        Step 1: Committee / Club Details
-                    </h2>
-                    <p style={{ fontSize: '0.8125rem', color: '#616161', margin: '0 0 20px' }}>
-                        This will appear on digital donation receipts, WhatsApp messages, and official reports.
-                    </p>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, marginBottom: '6px' }}>
-                                Club / Puja Samity Full Name *
-                            </label>
-                            <input
-                                type="text"
-                                required
-                                value={orgName}
-                                onChange={(e) => setOrgName(e.target.value)}
-                                placeholder="e.g. Ballygunge Cultural Association"
-                                style={{
-                                    width: '100%',
-                                    minHeight: '48px',
-                                    padding: '10px 14px',
-                                    fontSize: '0.9375rem',
-                                    borderRadius: '6px',
-                                    border: '1px solid #BDBDBD',
-                                }}
-                            />
-                        </div>
-
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, marginBottom: '6px' }}>
-                                Locality / City *
-                            </label>
-                            <input
-                                type="text"
-                                required
-                                value={city}
-                                onChange={(e) => setCity(e.target.value)}
-                                placeholder="e.g. Ballygunge, Kolkata"
-                                style={{
-                                    width: '100%',
-                                    minHeight: '48px',
-                                    padding: '10px 14px',
-                                    fontSize: '0.9375rem',
-                                    borderRadius: '6px',
-                                    border: '1px solid #BDBDBD',
-                                }}
-                            />
-                        </div>
-
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, marginBottom: '6px' }}>
-                                Established Year (Optional)
-                            </label>
-                            <input
-                                type="text"
-                                value={establishedYear}
-                                onChange={(e) => setEstablishedYear(e.target.value)}
-                                placeholder="e.g. 1972"
-                                style={{
-                                    width: '100%',
-                                    minHeight: '48px',
-                                    padding: '10px 14px',
-                                    fontSize: '0.9375rem',
-                                    borderRadius: '6px',
-                                    border: '1px solid #BDBDBD',
-                                }}
-                            />
-                        </div>
-
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    if (!orgName.trim()) {
-                                        alert('Please enter your club / samity name');
-                                        return;
-                                    }
-                                    setStep(2);
-                                }}
-                                style={{
-                                    minHeight: '48px',
-                                    padding: '12px 24px',
-                                    backgroundColor: '#1B5E20',
-                                    color: '#FFFFFF',
-                                    border: 'none',
-                                    borderRadius: '6px',
-                                    fontWeight: 800,
-                                    fontSize: '0.9375rem',
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '6px',
-                                }}
-                            >
-                                <span>Next: Setup Campaign</span>
-                                <ArrowRight size={16} />
-                            </button>
+                <div style={CS}>
+                    <h2 style={{ fontFamily:"'Playfair Display',serif", fontSize:'1.375rem', fontWeight:800, color:'#F2E4CF', margin:'0 0 6px' }}>Step 1 â€” Committee Details</h2>
+                    <p style={{ fontSize:'0.8125rem', color:'rgba(251,245,230,0.45)', margin:'0 0 24px', lineHeight:1.5 }}>This appears on donation receipts, WhatsApp messages, and reports.</p>
+                    <div style={{ display:'flex', flexDirection:'column', gap:'18px' }}>
+                        <div><label style={LS}>Club / Puja Samity Full Name *</label><input type="text" required value={orgName} onChange={e=>setOrgName(e.target.value)} placeholder="e.g. Ballygunge Cultural Association" style={IS} onFocus={e=>e.target.style.borderColor='#C97B2A'} onBlur={e=>e.target.style.borderColor='rgba(212,175,55,0.2)'} /></div>
+                        <div><label style={LS}>Locality / City *</label><input type="text" required value={city} onChange={e=>setCity(e.target.value)} placeholder="e.g. Ballygunge, Kolkata" style={IS} onFocus={e=>e.target.style.borderColor='#C97B2A'} onBlur={e=>e.target.style.borderColor='rgba(212,175,55,0.2)'} /></div>
+                        <div><label style={LS}>Established Year (Optional)</label><input type="text" value={establishedYear} onChange={e=>setEstablishedYear(e.target.value)} placeholder="e.g. 1972" style={IS} onFocus={e=>e.target.style.borderColor='#C97B2A'} onBlur={e=>e.target.style.borderColor='rgba(212,175,55,0.2)'} /></div>
+                        <div style={{ display:'flex', justifyContent:'flex-end', marginTop:'8px' }}>
+                            <button type="button" style={PB} onClick={()=>{ if(!orgName.trim()){alert('Please enter your club name');return;} setStep(2); }}><span>Next: Setup Campaign</span><ArrowRight size={16}/></button>
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* STEP 2: FESTIVAL CAMPAIGN */}
+            {/* STEP 2 */}
             {step === 2 && (
-                <div
-                    style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: '4px solid #1B5E20',
-                        borderRadius: '8px',
-                        padding: '28px',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
-                    }}
-                >
-                    <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#212121', margin: '0 0 4px' }}>
-                        Step 2: Create First Festival Campaign
-                    </h2>
-                    <p style={{ fontSize: '0.8125rem', color: '#616161', margin: '0 0 20px' }}>
-                        Define target collection goals for your upcoming festival event.
-                    </p>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={CS}>
+                    <h2 style={{ fontFamily:"'Playfair Display',serif", fontSize:'1.375rem', fontWeight:800, color:'#F2E4CF', margin:'0 0 6px' }}>Step 2 â€” Festival Campaign</h2>
+                    <p style={{ fontSize:'0.8125rem', color:'rgba(251,245,230,0.45)', margin:'0 0 24px', lineHeight:1.5 }}>Define target collection goals for your upcoming festival event.</p>
+                    <div style={{ display:'flex', flexDirection:'column', gap:'18px' }}>
+                        <div><label style={LS}>Campaign Name *</label><input type="text" required value={campaignName} onChange={e=>setCampaignName(e.target.value)} placeholder="e.g. Durga Puja 2026" style={IS} onFocus={e=>e.target.style.borderColor='#C97B2A'} onBlur={e=>e.target.style.borderColor='rgba(212,175,55,0.2)'} /></div>
                         <div>
-                            <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, marginBottom: '6px' }}>
-                                Campaign Name *
-                            </label>
-                            <input
-                                type="text"
-                                required
-                                value={campaignName}
-                                onChange={(e) => setCampaignName(e.target.value)}
-                                placeholder="e.g. Durga Puja 2026"
-                                style={{
-                                    width: '100%',
-                                    minHeight: '48px',
-                                    padding: '10px 14px',
-                                    fontSize: '0.9375rem',
-                                    borderRadius: '6px',
-                                    border: '1px solid #BDBDBD',
-                                }}
-                            />
+                            <label style={LS}>Target Collection Goal (â‚¹) *</label>
+                            <input type="number" required min="1000" step="1000" value={targetAmount} onChange={e=>setTargetAmount(e.target.value)} placeholder="e.g. 700000" style={{...IS,fontWeight:700}} onFocus={e=>e.target.style.borderColor='#C97B2A'} onBlur={e=>e.target.style.borderColor='rgba(212,175,55,0.2)'} />
+                            <span style={{ fontSize:'0.75rem', color:'#D4AF37', fontWeight:700, marginTop:'6px', display:'block' }}>Target: {formatIndianCurrency(Number(targetAmount)||0)}</span>
                         </div>
-
-                        <div>
-                            <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, marginBottom: '6px' }}>
-                                Target Collection Goal (₹) *
-                            </label>
-                            <input
-                                type="number"
-                                required
-                                min="1000"
-                                step="1000"
-                                value={targetAmount}
-                                onChange={(e) => setTargetAmount(e.target.value)}
-                                placeholder="e.g. 700000"
-                                style={{
-                                    width: '100%',
-                                    minHeight: '48px',
-                                    padding: '10px 14px',
-                                    fontSize: '0.9375rem',
-                                    fontWeight: 700,
-                                    borderRadius: '6px',
-                                    border: '1px solid #BDBDBD',
-                                }}
-                            />
-                            <span style={{ fontSize: '0.75rem', color: '#1B5E20', fontWeight: 700, marginTop: '4px', display: 'block' }}>
-                                Target: {formatIndianCurrency(Number(targetAmount) || 0)}
-                            </span>
+                        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'12px' }}>
+                            <div><label style={LS}>Start Date</label><input type="date" value={startDate} onChange={e=>setStartDate(e.target.value)} style={{...IS,colorScheme:'dark'}} /></div>
+                            <div><label style={LS}>End Date</label><input type="date" value={endDate} onChange={e=>setEndDate(e.target.value)} style={{...IS,colorScheme:'dark'}} /></div>
                         </div>
-
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, marginBottom: '6px' }}>
-                                    Start Date
-                                </label>
-                                <input
-                                    type="date"
-                                    value={startDate}
-                                    onChange={(e) => setStartDate(e.target.value)}
-                                    style={{
-                                        width: '100%',
-                                        minHeight: '48px',
-                                        padding: '10px 12px',
-                                        borderRadius: '6px',
-                                        border: '1px solid #BDBDBD',
-                                    }}
-                                />
-                            </div>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, marginBottom: '6px' }}>
-                                    End Date
-                                </label>
-                                <input
-                                    type="date"
-                                    value={endDate}
-                                    onChange={(e) => setEndDate(e.target.value)}
-                                    style={{
-                                        width: '100%',
-                                        minHeight: '48px',
-                                        padding: '10px 12px',
-                                        borderRadius: '6px',
-                                        border: '1px solid #BDBDBD',
-                                    }}
-                                />
-                            </div>
-                        </div>
-
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
-                            <button
-                                type="button"
-                                onClick={() => setStep(1)}
-                                style={{
-                                    minHeight: '48px',
-                                    padding: '8px 16px',
-                                    backgroundColor: '#FFFFFF',
-                                    border: '1px solid #9E9E9E',
-                                    borderRadius: '6px',
-                                    fontWeight: 700,
-                                    fontSize: '0.875rem',
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '6px',
-                                }}
-                            >
-                                <ArrowLeft size={16} />
-                                <span>Back</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setStep(3)}
-                                style={{
-                                    minHeight: '48px',
-                                    padding: '12px 24px',
-                                    backgroundColor: '#1B5E20',
-                                    color: '#FFFFFF',
-                                    border: 'none',
-                                    borderRadius: '6px',
-                                    fontWeight: 800,
-                                    fontSize: '0.9375rem',
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '6px',
-                                }}
-                            >
-                                <span>Next: Choose Starting Method</span>
-                                <ArrowRight size={16} />
-                            </button>
+                        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginTop:'8px' }}>
+                            <button type="button" style={GB} onClick={()=>setStep(1)}><ArrowLeft size={16}/><span>Back</span></button>
+                            <button type="button" style={PB} onClick={()=>setStep(3)}><span>Next: Choose Start</span><ArrowRight size={16}/></button>
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* STEP 3: INITIAL DATA INGESTION */}
+            {/* STEP 3 */}
             {step === 3 && (
-                <div
-                    style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: '4px solid #1B5E20',
-                        borderRadius: '8px',
-                        padding: '28px',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
-                    }}
-                >
-                    <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#212121', margin: '0 0 4px' }}>
-                        Step 3: How would you like to start?
-                    </h2>
-                    <p style={{ fontSize: '0.8125rem', color: '#616161', margin: '0 0 24px' }}>
-                        You can import your previous donor records right now or start with an empty ledger.
-                    </p>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '28px' }}>
-                        {/* Option 1: Import Excel */}
-                        <Link
-                            to="/import"
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '16px',
-                                padding: '18px 20px',
-                                border: '2px solid #1B5E20',
-                                borderRadius: '8px',
-                                backgroundColor: '#E8F5E9',
-                                textDecoration: 'none',
-                                color: 'inherit',
-                                transition: 'transform 0.15s ease',
-                            }}
-                        >
-                            <div
-                                style={{
-                                    width: '44px',
-                                    height: '44px',
-                                    borderRadius: '8px',
-                                    backgroundColor: '#1B5E20',
-                                    color: '#FFFFFF',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    flexShrink: 0,
-                                }}
-                            >
-                                <Upload size={22} />
-                            </div>
-                            <div style={{ flex: 1 }}>
-                                <h3 style={{ margin: '0 0 2px', fontSize: '1rem', fontWeight: 800, color: '#1B5E20' }}>
-                                    Import Last Year’s Excel / CSV Register
-                                </h3>
-                                <p style={{ margin: 0, fontSize: '0.8125rem', color: '#424242' }}>
-                                    Upload previous year’s member list with contact numbers and addresses in seconds.
-                                </p>
-                            </div>
-                            <ArrowRight size={20} color="#1B5E20" />
-                        </Link>
-
-                        {/* Option 2: Fresh Start */}
-                        <div
-                            onClick={handleFinish}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '16px',
-                                padding: '18px 20px',
-                                border: '1px solid #BDBDBD',
-                                borderRadius: '8px',
-                                backgroundColor: '#FAFAFA',
-                                cursor: 'pointer',
-                            }}
-                        >
-                            <div
-                                style={{
-                                    width: '44px',
-                                    height: '44px',
-                                    borderRadius: '8px',
-                                    backgroundColor: '#757575',
-                                    color: '#FFFFFF',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    flexShrink: 0,
-                                }}
-                            >
-                                <CheckCircle size={22} />
-                            </div>
-                            <div style={{ flex: 1 }}>
-                                <h3 style={{ margin: '0 0 2px', fontSize: '1rem', fontWeight: 800, color: '#212121' }}>
-                                    Start Fresh (Blank Register)
-                                </h3>
-                                <p style={{ margin: 0, fontSize: '0.8125rem', color: '#616161' }}>
-                                    Enter donors manually as collectors visit households or field registrations begin.
-                                </p>
-                            </div>
-                            <ArrowRight size={20} color="#757575" />
-                        </div>
+                <div style={CS}>
+                    <h2 style={{ fontFamily:"'Playfair Display',serif", fontSize:'1.375rem', fontWeight:800, color:'#F2E4CF', margin:'0 0 6px' }}>Step 3 â€” How Would You Like to Start?</h2>
+                    <p style={{ fontSize:'0.8125rem', color:'rgba(251,245,230,0.45)', margin:'0 0 24px', lineHeight:1.5 }}>Import previous donor records or begin with an empty ledger.</p>
+                    <div style={{ display:'flex', flexDirection:'column', gap:'14px', marginBottom:'28px' }}>
+                        {[
+                            { icon:'ðŸ“¥', title:'Import Existing Donors', desc:"Upload a CSV â€” we'll map your columns automatically", action: handleFinish },
+                            { icon:'âœ¨', title:'Start Fresh (Empty Ledger)', desc:'Begin collecting donations immediately without any prior data', action: handleFinish },
+                        ].map(opt => (
+                            <button key={opt.title} type="button" onClick={opt.action} style={{ background:'rgba(255,255,255,0.03)', border:'1.5px solid rgba(212,175,55,0.18)', borderRadius:'12px', padding:'18px 20px', display:'flex', alignItems:'center', gap:'16px', cursor:'pointer', textAlign:'left', transition:'all 0.15s', width:'100%', fontFamily:'Sora,sans-serif' }}
+                                onMouseEnter={e=>{e.currentTarget.style.borderColor='#C97B2A';e.currentTarget.style.background='rgba(201,123,42,0.08)';}}
+                                onMouseLeave={e=>{e.currentTarget.style.borderColor='rgba(212,175,55,0.18)';e.currentTarget.style.background='rgba(255,255,255,0.03)';}}>
+                                <div style={{ fontSize:'2rem', flexShrink:0 }}>{opt.icon}</div>
+                                <div>
+                                    <div style={{ fontWeight:700, color:'#F2E4CF', fontSize:'0.9375rem', marginBottom:'4px' }}>{opt.title}</div>
+                                    <div style={{ fontSize:'0.8125rem', color:'rgba(251,245,230,0.45)', lineHeight:1.4 }}>{opt.desc}</div>
+                                </div>
+                                <ArrowRight size={18} style={{ marginLeft:'auto', color:'rgba(212,175,55,0.4)', flexShrink:0 }} />
+                            </button>
+                        ))}
                     </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <button
-                            type="button"
-                            onClick={() => setStep(2)}
-                            style={{
-                                minHeight: '44px',
-                                padding: '8px 16px',
-                                backgroundColor: '#FFFFFF',
-                                border: '1px solid #9E9E9E',
-                                borderRadius: '6px',
-                                fontWeight: 700,
-                                fontSize: '0.875rem',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                            }}
-                        >
-                            <ArrowLeft size={16} />
-                            <span>Back</span>
-                        </button>
-                    </div>
+                    <button type="button" style={GB} onClick={()=>setStep(2)}><ArrowLeft size={16}/><span>Back</span></button>
                 </div>
             )}
         </div>
+        </div>
     );
 }
+

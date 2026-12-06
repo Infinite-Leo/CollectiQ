@@ -674,28 +674,55 @@ export default function DonationEntry() {
                         textAlign: 'center',
                     }}
                 >
-                    <div
-                        style={{
-                            width: '64px',
-                            height: '64px',
-                            borderRadius: '50%',
-                            backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: '#34D399',
-                            margin: '0 auto 16px',
-                        }}
-                    >
-                        <CheckCircle2 size={36} />
-                    </div>
+                    {(() => {
+                        const normStatus = (paymentStatus || 'PAID').toUpperCase();
+                        const isPending = normStatus === 'PENDING' || normStatus === 'DUE';
+                        const isPartial = normStatus === 'PARTIAL';
 
-                    <h2 style={{ margin: '0 0 8px', fontSize: '1.6rem', fontWeight: 800, color: '#FFFFFF' }}>
-                        Collection Recorded!
-                    </h2>
-                    <p style={{ margin: '0 0 20px', fontSize: '1rem', color: '#D1D5DB' }}>
-                        ₹{Number(amount).toLocaleString('en-IN')} received from <strong>{donorName}</strong>
-                    </p>
+                        const iconBg = isPending ? 'rgba(239, 68, 68, 0.15)' : isPartial ? 'rgba(245, 158, 11, 0.15)' : 'rgba(16, 185, 129, 0.15)';
+                        const iconColor = isPending ? '#F87171' : isPartial ? '#F59E0B' : '#34D399';
+                        const badgeBg = isPending ? 'rgba(239, 68, 68, 0.2)' : isPartial ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.2)';
+                        const badgeBorder = isPending ? 'rgba(239, 68, 68, 0.4)' : isPartial ? 'rgba(245, 158, 11, 0.4)' : 'rgba(16, 185, 129, 0.4)';
+                        const badgeText = isPending ? '⏳ PENDING / PROMISED' : isPartial ? '⚡ PARTIAL ADVANCE' : '✓ FULLY PAID';
+
+                        const heading = isPending ? 'Pledge Recorded!' : isPartial ? 'Partial Collection Recorded!' : 'Collection Cleared!';
+                        const subText = isPending
+                            ? `₹${Number(amount).toLocaleString('en-IN')} promised by `
+                            : isPartial
+                            ? `₹${Number(amount).toLocaleString('en-IN')} partial advance received from `
+                            : `₹${Number(amount).toLocaleString('en-IN')} received in full from `;
+
+                        return (
+                            <>
+                                <div
+                                    style={{
+                                        width: '64px',
+                                        height: '64px',
+                                        borderRadius: '50%',
+                                        backgroundColor: iconBg,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        color: iconColor,
+                                        margin: '0 auto 16px',
+                                    }}
+                                >
+                                    {isPending ? <Clock size={36} /> : isPartial ? <AlertTriangle size={36} /> : <CheckCircle2 size={36} />}
+                                </div>
+
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '8px', backgroundColor: badgeBg, border: `1px solid ${badgeBorder}`, color: iconColor, fontSize: '0.8125rem', fontWeight: 800, marginBottom: '12px' }}>
+                                    {badgeText}
+                                </div>
+
+                                <h2 style={{ margin: '0 0 8px', fontSize: '1.6rem', fontWeight: 800, color: '#FFFFFF' }}>
+                                    {heading}
+                                </h2>
+                                <p style={{ margin: '0 0 20px', fontSize: '1rem', color: '#D1D5DB' }}>
+                                    {subText}<strong>{donorName}</strong>
+                                </p>
+                            </>
+                        );
+                    })()}
 
                     <div
                         style={{

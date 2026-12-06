@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
 import { requireAppUser, roleGuard } from '../middleware/auth.js';
 import { PAYMENT_MODES, PAYMENT_STATUSES } from '../constants/paymentModes.js';
+import { recordCashHandoverFromCollection, recordLiveCollection, recordUnpaidPledge } from './finance.routes.js';
 
 const router = Router();
 
@@ -111,6 +112,66 @@ router.post('/', roleGuard(['president', 'secretary', 'collector']), requireAppU
                 .update({ is_collected: true })
                 .eq('id', house_id)
                 .eq('club_id', req.clubId);
+        }
+
+        const collectorName = req.appUser?.full_name || 'Field Collector';
+        const recNum = data?.receipt_number || `REC-${Date.now().toString().slice(-6)}`;
+
+        // Fetch donor name if known
+        let donorFullName = req.body.donor_name || 'Anonymous Donor';
+        if (donor_id && !req.body.donor_name) {
+            try {
+                const { data: dRow } = await supabaseAdmin.from('donors').select('full_name, phone').eq('id', donor_id).single();
+                if (dRow?.full_name) donorFullName = dRow.full_name;
+            } catch (ignore) {}
+        }
+
+        // 1. Immediately reflect into Cashier Live Collections Register
+        recordLiveCollection({
+            id: data?.id || 'don-' + Date.now(),
+            receipt_number: recNum,
+            donor_name: donorFullName,
+            phone: req.body.phone || '',
+            collector_id: req.appUserId,
+            collector_name: collectorName,
+            amount: Number(amount) || 0,
+            promised_amount: Number(amount) || 0,
+            payment_mode: (payment_mode || 'CASH').toUpperCase(),
+            payment_status: (payment_status || 'PAID').toUpperCase(),
+            notes: notes || '',
+            zone: 'Ward Zone',
+            created_at: data?.created_at || new Date().toISOString(),
+        });
+
+        // 2. If Cash collection with amount > 0 and status is PAID or PARTIAL, automatically update Cashier Handover queue
+        const upperMode = (payment_mode || 'CASH').toUpperCase();
+        const upperStatus = (payment_status || 'PAID').toUpperCase();
+
+        if (upperMode === 'CASH' && (upperStatus === 'PAID' || upperStatus === 'PARTIAL') && Number(amount) > 0) {
+            await recordCashHandoverFromCollection({
+                club_id: req.clubId,
+                collector_id: req.appUserId,
+                collector_name: collectorName,
+                amount: Number(amount),
+                notes: `Donation Receipt ${recNum}: ₹${amount} (${donorFullName})`,
+                zone: 'Ward Zone',
+            });
+        }
+
+        // 3. If PENDING or PARTIAL, register in Cashier Unpaid Pledges tracker
+        if (upperStatus === 'PENDING' || upperStatus === 'PARTIAL') {
+            recordUnpaidPledge({
+                id: 'pledge-' + Date.now(),
+                donor_name: donorFullName,
+                phone: req.body.phone || '',
+                promised_amount: Number(amount) || 0,
+                collected_amount: upperStatus === 'PENDING' ? 0 : Number(amount) || 0,
+                pending_amount: upperStatus === 'PENDING' ? Number(amount) || 0 : 0,
+                zone: 'Ward Zone',
+                status: upperStatus,
+                last_reminder: 'Just now',
+                notes: notes || 'Direct donation entry',
+            });
         }
 
         res.status(201).json({ data, receipt_number: data.receipt_number });

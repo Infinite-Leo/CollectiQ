@@ -5,7 +5,7 @@ import { roleGuard } from '../middleware/auth.js';
 const router = Router();
 
 // Fallback in-memory store for development/offline mode if DB table isn't migrated yet
-let inMemoryHandovers = [
+export let inMemoryHandovers = [
     {
         id: 'hnd-001',
         collector_id: 'c3d4e5f6-a7b8-9012-cdef-123456789012',
@@ -50,7 +50,266 @@ let inMemoryHandovers = [
     }
 ];
 
+export let inMemoryCollections = [
+    {
+        id: 'col-001',
+        receipt_number: 'REC-982341',
+        donor_name: 'Dr. Subir Karmakar',
+        phone: '+91 98305 67890',
+        collector_name: 'Souvik Mukherjee',
+        collector_id: 'c3d4e5f6-a7b8-9012-cdef-123456789012',
+        amount: 5000,
+        payment_mode: 'UPI',
+        payment_status: 'PAID',
+        notes: 'Pandal sponsor donation via QR',
+        zone: 'Ballygunge',
+        created_at: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
+    },
+    {
+        id: 'col-002',
+        receipt_number: 'REC-982342',
+        donor_name: 'Amitava Roy Chowdhury',
+        phone: '+91 98310 12345',
+        collector_name: 'Souvik Mukherjee',
+        collector_id: 'c3d4e5f6-a7b8-9012-cdef-123456789012',
+        amount: 2500,
+        payment_mode: 'CASH',
+        payment_status: 'PAID',
+        notes: 'Ward 85 household collection receipt',
+        zone: 'Gariahat',
+        created_at: new Date(Date.now() - 40 * 60 * 1000).toISOString(),
+    },
+    {
+        id: 'col-003',
+        receipt_number: 'REC-982343',
+        donor_name: 'Shyamal Sen & Sons',
+        phone: '+91 98301 99887',
+        collector_name: 'Debabrata Das',
+        collector_id: 'd4e5f6a7-b8c9-0123-defa-234567890123',
+        amount: 15000,
+        payment_mode: 'BANK_TRANSFER',
+        payment_status: 'PAID',
+        notes: 'Corporate banner sponsorship NEFT transfer',
+        zone: 'Salt Lake Sector V',
+        created_at: new Date(Date.now() - 90 * 60 * 1000).toISOString(),
+    },
+    {
+        id: 'col-004',
+        receipt_number: 'REC-982344',
+        donor_name: 'Debjani Mukherjee',
+        phone: '+91 98312 98765',
+        collector_name: 'Souvik Mukherjee',
+        collector_id: 'c3d4e5f6-a7b8-9012-cdef-123456789012',
+        amount: 2000,
+        payment_mode: 'UPI',
+        payment_status: 'PAID',
+        notes: 'Bhog contribution via PhonePe',
+        zone: 'Ballygunge',
+        created_at: new Date(Date.now() - 110 * 60 * 1000).toISOString(),
+    },
+    {
+        id: 'col-005',
+        receipt_number: 'REC-982345',
+        donor_name: 'Pratik Sengupta',
+        phone: '+91 91234 56789',
+        collector_name: 'Pritam Mondal',
+        collector_id: 'e5f6a7b8-c9d0-1234-efab-345678901234',
+        amount: 1000,
+        promised_amount: 4000,
+        payment_mode: 'CASH',
+        payment_status: 'PARTIAL',
+        notes: 'First installment paid in cash, balance ₹3000 due',
+        zone: 'Bangur Avenue',
+        created_at: new Date(Date.now() - 180 * 60 * 1000).toISOString(),
+    }
+];
+
+export let inMemoryUnpaidPledges = [
+    {
+        id: 'acc-1',
+        donor_name: 'Dr. Subir Karmakar',
+        phone: '+91 98305 67890',
+        promised_amount: 7500,
+        collected_amount: 0,
+        pending_amount: 7500,
+        zone: 'Ballygunge',
+        status: 'PENDING',
+        last_reminder: '2 days ago',
+        notes: 'Requested collector to visit on Sunday morning',
+    },
+    {
+        id: 'acc-2',
+        donor_name: 'Debjani Mukherjee',
+        phone: '+91 98312 98765',
+        promised_amount: 5000,
+        collected_amount: 0,
+        pending_amount: 5000,
+        zone: 'Salt Lake Sector V',
+        status: 'PENDING',
+        last_reminder: 'Never',
+        notes: 'Commercial shopkeeper donation pledge',
+    },
+    {
+        id: 'acc-3',
+        donor_name: 'Pratik Sengupta',
+        phone: '+91 91234 56789',
+        promised_amount: 4000,
+        collected_amount: 1000,
+        pending_amount: 3000,
+        zone: 'Bangur Avenue',
+        status: 'PARTIAL',
+        last_reminder: 'Yesterday',
+        notes: 'Balance ₹3000 promised after Panchami',
+    },
+    {
+        id: 'acc-4',
+        donor_name: 'Suman Roychowdhury',
+        phone: '+91 94330 11223',
+        promised_amount: 2500,
+        collected_amount: 0,
+        pending_amount: 2500,
+        zone: 'Behala',
+        status: 'PENDING',
+        last_reminder: '3 days ago',
+        notes: 'Sent WhatsApp reminder',
+    }
+];
+
 let inMemoryAnomalies = [];
+
+/**
+ * Automatically creates or aggregates cash handover batch for Cashier Desk
+ * when a collector receives cash on the street.
+ */
+export async function recordCashHandoverFromCollection({
+    club_id,
+    collector_id,
+    collector_name = 'Field Collector',
+    amount = 0,
+    notes = '',
+    zone = 'Field Collection',
+}) {
+    const numAmount = Number(amount);
+    if (!numAmount || numAmount <= 0) return null;
+
+    const cashierId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+
+    // Find if collector already has an open SUBMITTED batch
+    const existingIndex = inMemoryHandovers.findIndex(
+        (h) => h.collector_id === collector_id && h.handover_status === 'SUBMITTED'
+    );
+
+    let updatedOrNew = null;
+
+    if (existingIndex !== -1) {
+        inMemoryHandovers[existingIndex].amount_declared += numAmount;
+        inMemoryHandovers[existingIndex].notes = `${inMemoryHandovers[existingIndex].notes}; Added ₹${numAmount} (${notes || 'Receipt'})`;
+        inMemoryHandovers[existingIndex].submitted_at = new Date().toISOString();
+        updatedOrNew = inMemoryHandovers[existingIndex];
+
+        if (updatedOrNew.id && !updatedOrNew.id.startsWith('hnd-temp-')) {
+            try {
+                await supabaseAdmin
+                    .from('cash_handover_registry')
+                    .update({
+                        amount_declared: updatedOrNew.amount_declared,
+                    })
+                    .eq('id', updatedOrNew.id);
+            } catch (err) {
+                console.warn('DB handover update notice:', err?.message);
+            }
+        }
+    } else {
+        const newHnd = {
+            id: 'hnd-' + Date.now(),
+            collector_id: collector_id || 'c-field-' + Date.now(),
+            collector_name: collector_name || 'Field Collector',
+            cashier_id: cashierId,
+            amount_declared: numAmount,
+            amount_verified: null,
+            discrepancy_detected: false,
+            handover_status: 'SUBMITTED',
+            submitted_at: new Date().toISOString(),
+            reconciled_at: null,
+            zone: zone || 'Field Collection',
+            notes: notes || `Direct field cash receipt batch: ₹${numAmount}`,
+        };
+
+        try {
+            const { data } = await supabaseAdmin
+                .from('cash_handover_registry')
+                .insert({
+                    collector_id: collector_id,
+                    cashier_id: cashierId,
+                    amount_declared: numAmount,
+                    handover_status: 'SUBMITTED',
+                })
+                .select()
+                .single();
+            if (data?.id) newHnd.id = data.id;
+        } catch (dbErr) {
+            console.warn('DB handover insert fallback:', dbErr?.message);
+        }
+
+        inMemoryHandovers.unshift(newHnd);
+        updatedOrNew = newHnd;
+    }
+
+    return updatedOrNew;
+}
+
+/**
+ * Stores recorded collection in live cashier collections registry.
+ */
+export function recordLiveCollection(collectionItem) {
+    if (!collectionItem) return;
+    const item = {
+        id: collectionItem.id || 'col-' + Date.now(),
+        receipt_number: collectionItem.receipt_number || `REC-${Date.now().toString().slice(-6)}`,
+        donor_name: collectionItem.donor_name || 'Anonymous Donor',
+        phone: collectionItem.phone || '',
+        collector_name: collectionItem.collector_name || 'Field Collector',
+        collector_id: collectionItem.collector_id || null,
+        amount: Number(collectionItem.amount) || 0,
+        promised_amount: Number(collectionItem.promised_amount) || Number(collectionItem.amount) || 0,
+        payment_mode: (collectionItem.payment_mode || 'CASH').toUpperCase(),
+        payment_status: (collectionItem.payment_status || 'PAID').toUpperCase(),
+        notes: collectionItem.notes || '',
+        zone: collectionItem.zone || collectionItem.physical_address_raw || 'Field Ward',
+        created_at: collectionItem.created_at || new Date().toISOString(),
+    };
+    inMemoryCollections.unshift(item);
+    return item;
+}
+
+/**
+ * Stores unpaid/partial pledge into cashier unpaid pledge tracker.
+ */
+export function recordUnpaidPledge(pledgeItem) {
+    if (!pledgeItem) return;
+    const existingIdx = inMemoryUnpaidPledges.findIndex(
+        p => p.donor_name?.toLowerCase() === pledgeItem.donor_name?.toLowerCase() ||
+             (pledgeItem.phone && p.phone === pledgeItem.phone)
+    );
+    const item = {
+        id: pledgeItem.id || 'acc-' + Date.now(),
+        donor_name: pledgeItem.donor_name || 'Anonymous Donor',
+        phone: pledgeItem.phone || '+91 98300 00000',
+        promised_amount: Number(pledgeItem.promised_amount) || 0,
+        collected_amount: Number(pledgeItem.collected_amount) || 0,
+        pending_amount: Number(pledgeItem.pending_amount) || (Number(pledgeItem.promised_amount) - Number(pledgeItem.collected_amount)),
+        zone: pledgeItem.zone || 'Field Ward',
+        status: (pledgeItem.status || 'PENDING').toUpperCase(),
+        last_reminder: pledgeItem.last_reminder || 'Just now',
+        notes: pledgeItem.notes || 'Recorded via Collector Canvas',
+    };
+    if (existingIdx !== -1) {
+        inMemoryUnpaidPledges[existingIdx] = { ...inMemoryUnpaidPledges[existingIdx], ...item };
+    } else {
+        inMemoryUnpaidPledges.unshift(item);
+    }
+    return item;
+}
 
 // GET /api/v1/finance/handovers
 // Returns all handover submissions for the Cashier desk
@@ -66,17 +325,19 @@ router.get('/handovers', async (req, res, next) => {
 
             if (!error && data && data.length > 0) {
                 // Fetch collector names
-                const userIds = [...new Set(data.map((h) => h.collector_id))];
-                const { data: users } = await supabaseAdmin
-                    .from('users')
-                    .select('id, full_name')
-                    .in('id', userIds);
-
-                const userMap = new Map((users || []).map((u) => [u.id, u.full_name]));
+                const userIds = [...new Set(data.map((h) => h.collector_id).filter(Boolean))];
+                let userMap = new Map();
+                if (userIds.length > 0) {
+                    const { data: users } = await supabaseAdmin
+                        .from('users')
+                        .select('id, full_name')
+                        .in('id', userIds);
+                    userMap = new Map((users || []).map((u) => [u.id, u.full_name]));
+                }
 
                 handovers = data.map((h) => ({
                     ...h,
-                    collector_name: userMap.get(h.collector_id) || 'Field Collector',
+                    collector_name: userMap.get(h.collector_id) || h.collector_name || 'Field Collector',
                     amount_declared: Number(h.amount_declared),
                     amount_verified: h.amount_verified !== null ? Number(h.amount_verified) : null,
                 }));
@@ -85,15 +346,23 @@ router.get('/handovers', async (req, res, next) => {
             console.warn('DB handover fetch fallback:', dbErr?.message);
         }
 
-        if (handovers.length === 0) {
-            handovers = inMemoryHandovers;
+        // Merge with inMemoryHandovers so live field cash submissions are visible instantly
+        const seenIds = new Set(handovers.map((h) => h.id));
+        const merged = [...handovers];
+        for (const h of inMemoryHandovers) {
+            if (!seenIds.has(h.id)) {
+                merged.push(h);
+                seenIds.add(h.id);
+            }
         }
+
+        merged.sort((a, b) => new Date(b.submitted_at || 0) - new Date(a.submitted_at || 0));
 
         res.json({
             success: true,
-            data: handovers,
-            count: handovers.length,
-            unreconciled_count: handovers.filter((h) => h.handover_status === 'SUBMITTED').length,
+            data: merged,
+            count: merged.length,
+            unreconciled_count: merged.filter((h) => h.handover_status === 'SUBMITTED').length,
         });
     } catch (err) {
         next(err);
@@ -396,6 +665,177 @@ router.post('/expenses', roleGuard(['president', 'secretary', 'cashier']), async
         }
 
         res.status(201).json({ success: true, data: newExp, message: 'Expense recorded in cashier ledger' });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// GET /api/v1/finance/collections
+// Live Collection & Receipts Register for Cashier Khata
+router.get('/collections', async (req, res, next) => {
+    try {
+        let dbCollections = [];
+        try {
+            const { data: donations, error: donErr } = await supabaseAdmin
+                .from('donations')
+                .select('id, receipt_number, amount, payment_mode, payment_status, notes, created_at, collected_at, donor_id, collector_id, donors(full_name, phone), users!collector_id(full_name)')
+                .order('created_at', { ascending: false })
+                .limit(100);
+
+            if (!donErr && donations && donations.length > 0) {
+                dbCollections = donations.map((d) => ({
+                    id: d.id,
+                    receipt_number: d.receipt_number || `REC-${d.id.slice(0, 6)}`,
+                    donor_name: d.donors?.full_name || 'Anonymous Donor',
+                    phone: d.donors?.phone || '',
+                    collector_name: d.users?.full_name || 'Field Collector',
+                    collector_id: d.collector_id,
+                    amount: Number(d.amount) || 0,
+                    payment_mode: (d.payment_mode || 'CASH').toUpperCase(),
+                    payment_status: (d.payment_status || 'PAID').toUpperCase(),
+                    notes: d.notes || '',
+                    zone: 'Ward Zone',
+                    created_at: d.collected_at || d.created_at,
+                }));
+            }
+        } catch (dbErr) {
+            console.warn('DB collections fetch fallback:', dbErr?.message);
+        }
+
+        const seenIds = new Set(dbCollections.map((c) => c.id));
+        const seenReceipts = new Set(dbCollections.map((c) => c.receipt_number));
+
+        const merged = [...dbCollections];
+        for (const item of inMemoryCollections) {
+            if (!seenIds.has(item.id) && !seenReceipts.has(item.receipt_number)) {
+                merged.push(item);
+                seenIds.add(item.id);
+                if (item.receipt_number) seenReceipts.add(item.receipt_number);
+            }
+        }
+
+        merged.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
+        const totalCash = merged
+            .filter((c) => c.payment_mode === 'CASH' && c.payment_status !== 'PENDING')
+            .reduce((sum, c) => sum + Number(c.amount || 0), 0);
+        const totalUpi = merged
+            .filter((c) => c.payment_mode === 'UPI' && c.payment_status !== 'PENDING')
+            .reduce((sum, c) => sum + Number(c.amount || 0), 0);
+        const totalBank = merged
+            .filter((c) => (c.payment_mode === 'BANK_TRANSFER' || c.payment_mode === 'CHEQUE') && c.payment_status !== 'PENDING')
+            .reduce((sum, c) => sum + Number(c.amount || 0), 0);
+
+        res.json({
+            success: true,
+            data: merged,
+            total_count: merged.length,
+            total_collected: totalCash + totalUpi + totalBank,
+            breakdown: {
+                cash: totalCash,
+                upi: totalUpi,
+                bank: totalBank,
+            },
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// GET /api/v1/finance/unpaid-pledges
+// Outstanding pledges for Cashier Recovery & WhatsApp Reminder Engine
+router.get('/unpaid-pledges', async (req, res, next) => {
+    try {
+        let dbPledges = [];
+        try {
+            const { data: ledgers, error: lErr } = await supabaseAdmin
+                .from('collection_ledgers')
+                .select('id, promised_amount, collected_amount, payment_status, physical_address_raw, created_at, donor_id, donors(full_name, phone)')
+                .in('payment_status', ['PENDING', 'PARTIAL', 'pending', 'partial'])
+                .order('created_at', { ascending: false });
+
+            if (!lErr && ledgers && ledgers.length > 0) {
+                dbPledges = ledgers.map((l) => {
+                    const promised = Number(l.promised_amount) || 0;
+                    const collected = Number(l.collected_amount) || 0;
+                    return {
+                        id: l.id,
+                        donor_name: l.donors?.full_name || 'Anonymous Donor',
+                        phone: l.donors?.phone || '',
+                        promised_amount: promised,
+                        collected_amount: collected,
+                        pending_amount: Math.max(0, promised - collected),
+                        zone: l.physical_address_raw || 'Field Ward',
+                        status: l.payment_status?.toUpperCase() || 'PENDING',
+                        last_reminder: 'Recently flagged',
+                        notes: 'From collection ledgers',
+                    };
+                });
+            }
+        } catch (dbErr) {
+            console.warn('DB unpaid pledges fetch fallback:', dbErr?.message);
+        }
+
+        const seenNames = new Set(dbPledges.map((p) => p.donor_name?.toLowerCase()));
+        const merged = [...dbPledges];
+
+        for (const item of inMemoryUnpaidPledges) {
+            if (!seenNames.has(item.donor_name?.toLowerCase())) {
+                merged.push(item);
+                seenNames.add(item.donor_name?.toLowerCase());
+            }
+        }
+
+        res.json({
+            success: true,
+            data: merged,
+            total_outstanding: merged.reduce((sum, p) => sum + Number(p.pending_amount || 0), 0),
+            count: merged.length,
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// GET /api/v1/finance/treasury-summary
+// Vault metrics and reconciliation summary
+router.get('/treasury-summary', async (req, res, next) => {
+    try {
+        const declaredCashUnreconciled = inMemoryHandovers
+            .filter((h) => h.handover_status === 'SUBMITTED')
+            .reduce((s, h) => s + Number(h.amount_declared || 0), 0);
+
+        const reconciledCashInVault = inMemoryHandovers
+            .filter((h) => h.handover_status === 'RECONCILED')
+            .reduce((s, h) => s + Number(h.amount_verified || h.amount_declared || 0), 0);
+
+        const directUpi = inMemoryCollections
+            .filter((c) => c.payment_mode === 'UPI' && c.payment_status !== 'PENDING')
+            .reduce((s, c) => s + Number(c.amount || 0), 0);
+
+        const directBank = inMemoryCollections
+            .filter((c) => (c.payment_mode === 'BANK_TRANSFER' || c.payment_mode === 'CHEQUE') && c.payment_status !== 'PENDING')
+            .reduce((s, c) => s + Number(c.amount || 0), 0);
+
+        const totalExpenses = inMemoryExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const totalBudget = inMemoryBudgets.reduce((s, b) => s + Number(b.allocated_amount || 0), 0);
+
+        const netVaultBalance = reconciledCashInVault + directUpi + directBank - totalExpenses;
+
+        res.json({
+            success: true,
+            data: {
+                net_vault_balance: netVaultBalance,
+                declared_cash_unreconciled: declaredCashUnreconciled,
+                reconciled_cash_in_vault: reconciledCashInVault,
+                direct_upi: directUpi,
+                direct_bank: directBank,
+                total_inflow: reconciledCashInVault + directUpi + directBank,
+                total_expenses: totalExpenses,
+                total_budget: totalBudget,
+                total_unpaid_pledges: inMemoryUnpaidPledges.reduce((s, p) => s + Number(p.pending_amount || 0), 0),
+            },
+        });
     } catch (err) {
         next(err);
     }

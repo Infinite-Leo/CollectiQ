@@ -1,36 +1,99 @@
 import React from 'react';
-import { Printer, Share2, Check, X, ShieldCheck } from 'lucide-react';
+import { Printer, Share2, Check, X, ShieldCheck, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 export default function ReceiptModal({
     isOpen,
     onClose,
-    receiptNumber = 'DP26-000184',
-    donorName = 'Valued Contributor',
-    donorPhone = '',
-    amount = 1000,
-    paymentMode = 'CASH',
-    paymentStatus = 'PAID',
-    collectorName = 'Sayan Das',
-    date = new Date().toLocaleString('en-IN'),
-    campaignName = 'Durga Puja 2026',
-    clubName = 'Salt Lake Community Club',
+    receipt,
+    receiptNumber: propReceiptNumber,
+    donorName: propDonorName,
+    donorPhone: propDonorPhone,
+    amount: propAmount,
+    paymentMode: propPaymentMode,
+    paymentStatus: propPaymentStatus,
+    collectorName: propCollectorName,
+    date: propDate,
+    campaignName: propCampaignName,
+    clubName: propClubName,
 }) {
     if (!isOpen) return null;
 
+    // Resolve props with fallback to `receipt` object or defaults
+    const receiptNumber = receipt?.receipt_number || receipt?.receiptNumber || receipt?.receipt || propReceiptNumber || 'DP26-000184';
+    const donorName = receipt?.donor_name || receipt?.donorName || receipt?.donor || propDonorName || 'Valued Contributor';
+    const donorPhone = receipt?.donor_phone || receipt?.donorPhone || receipt?.phone || propDonorPhone || '';
+    const amount = receipt?.amount !== undefined ? receipt.amount : (propAmount !== undefined ? propAmount : 1000);
+    const paymentMode = (receipt?.payment_mode || receipt?.paymentMode || receipt?.mode || propPaymentMode || 'CASH').toUpperCase();
+    const rawStatus = (receipt?.payment_status || receipt?.paymentStatus || receipt?.status || propPaymentStatus || 'PAID').toUpperCase();
+
+    // Normalize status into 'PAID' | 'PARTIAL' | 'PENDING'
+    const isPending = rawStatus === 'PENDING' || rawStatus === 'DUE' || rawStatus === 'UNPAID';
+    const isPartial = rawStatus === 'PARTIAL';
+    const isPaid = !isPending && !isPartial;
+    const paymentStatus = isPending ? 'PENDING' : isPartial ? 'PARTIAL' : 'PAID';
+
+    const collectorName = receipt?.collector_name || receipt?.collectorName || receipt?.collector || propCollectorName || 'Sayan Das';
+    const date = receipt?.date || propDate || new Date().toLocaleString('en-IN');
+    const campaignName = receipt?.campaign_name || receipt?.campaignName || propCampaignName || 'Durga Puja 2026';
+    const clubName = receipt?.club_name || receipt?.clubName || propClubName || 'Salt Lake Community Club';
+
     const formattedAmount = Number(amount || 0).toLocaleString('en-IN');
+
+    // Status display config
+    const statusConfig = {
+        PAID: {
+            label: 'PAID (FULL PAYMENT)',
+            badgeBg: '#ECFDF5',
+            badgeColor: '#047857',
+            badgeBorder: '#A7F3D0',
+            amountColor: '#047857',
+            bannerTitle: 'Amount Received',
+            icon: CheckCircle2,
+        },
+        PARTIAL: {
+            label: 'PARTIAL / ADVANCE',
+            badgeBg: '#FFFBEB',
+            badgeColor: '#B45309',
+            badgeBorder: '#FDE68A',
+            amountColor: '#D97706',
+            bannerTitle: 'Partial Amount Received',
+            icon: AlertTriangle,
+        },
+        PENDING: {
+            label: 'PENDING / PROMISED',
+            badgeBg: '#FEF2F2',
+            badgeColor: '#B91C1C',
+            badgeBorder: '#FECACA',
+            amountColor: '#DC2626',
+            bannerTitle: 'Pledged / Due Amount',
+            icon: Clock,
+        },
+    };
+
+    const currentStatusUI = statusConfig[paymentStatus];
+    const StatusIcon = currentStatusUI.icon;
 
     // Handle WhatsApp Share
     const handleWhatsAppShare = () => {
+        const statusNote = isPending
+            ? `Status: *PENDING / DUE* (Pledge recorded for festival collection)\n`
+            : isPartial
+                ? `Status: *PARTIAL PAYMENT* (Advance received)\n`
+                : `Status: *PAID (CLEARED)*\n`;
+
         const text = encodeURIComponent(
             `🧾 *CollectiQ Digital Receipt*\n` +
             `*${clubName} — ${campaignName}*\n\n` +
             `Receipt No: *${receiptNumber}*\n` +
             `Donor: ${donorName}\n` +
             `Amount: *₹${formattedAmount}*\n` +
-            `Payment: ${paymentMode} (${paymentStatus})\n` +
+            `Payment: ${paymentMode}\n` +
+            statusNote +
             `Date: ${date}\n` +
             `Collected By: ${collectorName}\n\n` +
-            `Thank you for your valuable contribution to the community festival!`
+            (isPending
+                ? `Thank you for your pledge towards the community festival!`
+                : `Thank you for your valuable contribution to the community festival!`)
         );
         const url = donorPhone
             ? `https://wa.me/91${donorPhone.replace(/[^0-9]/g, '').slice(-10)}?text=${text}`
@@ -123,9 +186,9 @@ export default function ReceiptModal({
                         }}
                     >
                         <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#6B7280', textTransform: 'uppercase' }}>
-                            Amount Received
+                            {currentStatusUI.bannerTitle}
                         </span>
-                        <div style={{ fontSize: '2.25rem', fontWeight: 900, color: '#047857', marginTop: '2px' }}>
+                        <div style={{ fontSize: '2.25rem', fontWeight: 900, color: currentStatusUI.amountColor, marginTop: '2px' }}>
                             ₹ {formattedAmount}
                         </div>
                     </div>
@@ -133,7 +196,7 @@ export default function ReceiptModal({
                     {/* Ledger Rows */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '0.9rem', marginBottom: '20px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F3F4F6', paddingBottom: '6px' }}>
-                            <span style={{ color: '#6B7280' }}>Received From:</span>
+                            <span style={{ color: '#6B7280' }}>Received / Pledged By:</span>
                             <strong style={{ color: '#111827' }}>{donorName}</strong>
                         </div>
                         {donorPhone && (
@@ -146,10 +209,24 @@ export default function ReceiptModal({
                             <span style={{ color: '#6B7280' }}>Payment Mode:</span>
                             <span style={{ fontWeight: 600, color: '#111827' }}>{paymentMode}</span>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F3F4F6', paddingBottom: '6px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #F3F4F6', paddingBottom: '6px', alignItems: 'center' }}>
                             <span style={{ color: '#6B7280' }}>Status:</span>
-                            <span style={{ fontWeight: 700, color: paymentStatus === 'PAID' ? '#047857' : '#D97706' }}>
-                                {paymentStatus}
+                            <span
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    fontWeight: 700,
+                                    fontSize: '0.75rem',
+                                    padding: '3px 10px',
+                                    borderRadius: '6px',
+                                    backgroundColor: currentStatusUI.badgeBg,
+                                    color: currentStatusUI.badgeColor,
+                                    border: `1px solid ${currentStatusUI.badgeBorder}`,
+                                }}
+                            >
+                                <StatusIcon size={12} strokeWidth={2.5} />
+                                {currentStatusUI.label}
                             </span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '6px' }}>
@@ -232,3 +309,4 @@ export default function ReceiptModal({
         </div>
     );
 }
+

@@ -5,21 +5,24 @@ import {
     AlertTriangle,
     ShieldCheck,
     Clock,
-    Search,
     RefreshCw,
-    Filter,
     FileSpreadsheet,
-    DollarSign,
     Check,
     X,
     MessageSquare,
     Printer,
     Download,
-    PlusCircle,
     PieChart,
     Receipt,
     Wallet,
     TrendingDown,
+    Calculator,
+    ChevronDown,
+    ChevronUp,
+    Sparkles,
+    Search,
+    CreditCard,
+    ArrowUpRight,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { formatIndianCurrency, formatIndianCompact } from '../utils/indianNumberFormat';
@@ -75,16 +78,46 @@ const SAMPLE_UNPAID_ACCOUNTS = [
 
 export default function FinancePortal() {
     const [handovers, setHandovers] = useState([]);
+    const [collections, setCollections] = useState([]);
+    const [unpaidAccounts, setUnpaidAccounts] = useState(SAMPLE_UNPAID_ACCOUNTS);
     const [loading, setLoading] = useState(true);
     const [reconcilingId, setReconcilingId] = useState(null);
 
     // Cashier inputs per row: { [handoverId]: { countedVal: '', logAnomaly: true, clearExpense: false, reason: '' } }
     const [cashierInputs, setCashierInputs] = useState({});
-    const [activeTab, setActiveTab] = useState('handovers'); // 'handovers' | 'budgets' | 'expenses' | 'unpaid' | 'anomalies'
+    const [activeTab, setActiveTab] = useState('collections'); // 'collections' | 'handovers' | 'budgets' | 'expenses' | 'unpaid' | 'anomalies'
+    const [collectionFilter, setCollectionFilter] = useState('ALL'); // 'ALL' | 'CASH' | 'UPI' | 'BANK_TRANSFER'
+    const [collectionSearch, setCollectionSearch] = useState('');
     const [anomalies, setAnomalies] = useState([]);
     const [budgets, setBudgets] = useState([]);
     const [expenses, setExpenses] = useState([]);
     const [feedbackMessage, setFeedbackMessage] = useState(null);
+
+    // Denomination Tally Counter State (Authentic physical counting tool)
+    const [showTallyWidget, setShowTallyWidget] = useState(false);
+    const [denominations, setDenominations] = useState({
+        500: '',
+        200: '',
+        100: '',
+        50: '',
+        20: '',
+        10: '',
+    });
+
+    const tallyTotal = Object.entries(denominations).reduce((sum, [denom, count]) => {
+        return sum + Number(denom) * (parseInt(count, 10) || 0);
+    }, 0);
+
+    const handleDenomChange = (denom, val) => {
+        setDenominations((prev) => ({
+            ...prev,
+            [denom]: val,
+        }));
+    };
+
+    const clearTally = () => {
+        setDenominations({ 500: '', 200: '', 100: '', 50: '', 20: '', 10: '' });
+    };
 
     // Expense entry form state
     const [expCategory, setExpCategory] = useState('Pandal Construction & Bamboo Decor');
@@ -95,17 +128,21 @@ export default function FinancePortal() {
     const [expNotes, setExpNotes] = useState('');
     const [submittingExpense, setSubmittingExpense] = useState(false);
 
-    // Fetch handovers, budgets, expenses & anomalies
+    // Fetch handovers, collections, unpaid pledges, budgets, expenses & anomalies
     const loadData = () => {
         setLoading(true);
         Promise.all([
             apiFetch('/api/v1/finance/handovers').catch(() => ({ data: [] })),
+            apiFetch('/api/v1/finance/collections').catch(() => ({ data: [] })),
+            apiFetch('/api/v1/finance/unpaid-pledges').catch(() => ({ data: [] })),
             apiFetch('/api/v1/finance/budgets').catch(() => ({ data: [] })),
             apiFetch('/api/v1/finance/expenses').catch(() => ({ data: [] })),
             apiFetch('/api/v1/finance/anomalies').catch(() => ({ data: [] })),
         ])
-            .then(([handoverRes, budgetRes, expenseRes, anomalyRes]) => {
+            .then(([handoverRes, collectionRes, unpaidRes, budgetRes, expenseRes, anomalyRes]) => {
                 if (handoverRes?.data) setHandovers(handoverRes.data);
+                if (collectionRes?.data) setCollections(collectionRes.data);
+                if (unpaidRes?.data && unpaidRes.data.length > 0) setUnpaidAccounts(unpaidRes.data);
                 if (budgetRes?.data) setBudgets(budgetRes.data);
                 if (expenseRes?.data) setExpenses(expenseRes.data);
                 if (anomalyRes?.data) setAnomalies(anomalyRes.data);
@@ -186,12 +223,12 @@ export default function FinancePortal() {
                 prev.map((h) =>
                     h.id === handover.id
                         ? {
-                              ...h,
-                              amount_verified: verifiedAmount,
-                              handover_status: actionType === 'DISPUTE' ? 'DISPUTED' : 'RECONCILED',
-                              discrepancy_detected: verifiedAmount !== Number(h.amount_declared),
-                              reconciled_at: new Date().toISOString(),
-                          }
+                            ...h,
+                            amount_verified: verifiedAmount,
+                            handover_status: actionType === 'DISPUTE' ? 'DISPUTED' : 'RECONCILED',
+                            discrepancy_detected: verifiedAmount !== Number(h.amount_declared),
+                            reconciled_at: new Date().toISOString(),
+                        }
                         : h
                 )
             );
@@ -229,7 +266,7 @@ export default function FinancePortal() {
                 }),
             });
 
-            setFeedbackMessage(`✓ Expense of ${formatIndianCurrency(expAmount)} recorded under ${expCategory}.`);
+            setFeedbackMessage(`✓ Expense voucher of ${formatIndianCurrency(expAmount)} recorded under ${expCategory}.`);
             setTimeout(() => setFeedbackMessage(null), 6000);
             setExpAmount('');
             setExpPaidTo('');
@@ -252,105 +289,180 @@ export default function FinancePortal() {
         .filter((h) => h.handover_status === 'RECONCILED')
         .reduce((sum, h) => sum + Number(h.amount_verified || h.amount_declared || 0), 0);
 
+    const totalDirectUpi = collections
+        .filter((c) => c.payment_mode === 'UPI' && c.payment_status !== 'PENDING')
+        .reduce((sum, c) => sum + Number(c.amount || 0), 0);
+
+    const totalBankDirect = collections
+        .filter((c) => (c.payment_mode === 'BANK_TRANSFER' || c.payment_mode === 'CHEQUE') && c.payment_status !== 'PENDING')
+        .reduce((sum, c) => sum + Number(c.amount || 0), 0);
+
+    const totalTreasuryInflow = totalReconciledCash + totalDirectUpi + totalBankDirect;
     const totalBudget = budgets.reduce((sum, b) => sum + Number(b.allocated_amount || 0), 0);
     const totalSpent = budgets.reduce((sum, b) => sum + Number(b.spent_amount || 0), 0);
+    const netVaultBalance = totalTreasuryInflow - totalSpent;
     const netDiscrepancy = handovers
         .filter((h) => h.handover_status === 'RECONCILED' && h.amount_verified !== null)
         .reduce((sum, h) => sum + (Number(h.amount_verified) - Number(h.amount_declared)), 0);
 
+    const filteredCollections = collections.filter((c) => {
+        const matchesFilter =
+            collectionFilter === 'ALL' ||
+            (collectionFilter === 'CASH' && c.payment_mode === 'CASH') ||
+            (collectionFilter === 'UPI' && c.payment_mode === 'UPI') ||
+            (collectionFilter === 'BANK_TRANSFER' && (c.payment_mode === 'BANK_TRANSFER' || c.payment_mode === 'CHEQUE'));
+
+        const q = collectionSearch.toLowerCase().trim();
+        const matchesSearch =
+            !q ||
+            (c.donor_name && c.donor_name.toLowerCase().includes(q)) ||
+            (c.receipt_number && c.receipt_number.toLowerCase().includes(q)) ||
+            (c.collector_name && c.collector_name.toLowerCase().includes(q)) ||
+            (c.phone && c.phone.includes(q)) ||
+            (c.notes && c.notes.toLowerCase().includes(q));
+
+        return matchesFilter && matchesSearch;
+    });
+
     return (
-        <div className="finance-portal-container" style={{ maxWidth: '1240px', margin: '0 auto', paddingBottom: '32px' }}>
-            {/* Page Header with Cashier Persona */}
+        <div style={{ maxWidth: '1240px', margin: '0 auto', paddingBottom: '48px', fontFamily: "'Sora', sans-serif" }}>
+            {/* 1. Page Header with Cashier Persona */}
             <div
                 style={{
-                    backgroundColor: '#FFFFFF',
-                    borderBottom: '3px solid #1B5E20',
-                    padding: '18px 24px',
-                    borderRadius: '8px',
-                    marginBottom: '20px',
-                    boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
+                    position: 'relative',
+                    background: 'linear-gradient(135deg, rgba(26, 10, 4, 0.95) 0%, rgba(38, 16, 6, 0.85) 100%)',
+                    border: '1.5px solid rgba(212, 175, 55, 0.22)',
+                    borderRadius: '24px',
+                    padding: '24px 28px',
+                    marginBottom: '28px',
+                    boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
                     display: 'flex',
                     flexWrap: 'wrap',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    gap: '12px',
+                    gap: '16px',
+                    overflow: 'hidden',
                 }}
             >
+                {/* Gold hairline highlight */}
+                <div style={{ position: 'absolute', top: 0, left: '10%', right: '10%', height: '2px', background: 'linear-gradient(90deg, transparent, #D4AF37, transparent)' }} />
+
                 <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#E65100', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
+                        <span style={{ fontSize: '20px' }}>💰</span>
+                        <span
+                            style={{
+                                backgroundColor: 'rgba(201, 123, 42, 0.15)',
+                                border: '1px solid rgba(201, 123, 42, 0.35)',
+                                color: '#E8963A',
+                                padding: '3px 12px',
+                                borderRadius: '12px',
+                                fontSize: '0.75rem',
+                                fontWeight: 800,
+                                letterSpacing: '0.06em',
+                                textTransform: 'uppercase',
+                            }}
+                        >
                             Treasury & Cashier Desk (ক্যাশিয়ার খাতা)
                         </span>
-                        <span style={{ fontSize: '0.6875rem', backgroundColor: '#E8F5E9', color: '#1B5E20', padding: '2px 8px', borderRadius: '4px', fontWeight: 700 }}>
-                            Ledger Reconciliation Mode
+                        <span style={{ fontSize: '0.75rem', backgroundColor: 'rgba(45, 138, 88, 0.15)', color: '#34D399', border: '1px solid rgba(45, 138, 88, 0.3)', padding: '3px 10px', borderRadius: '12px', fontWeight: 700 }}>
+                            Physical Vault Reconciliation
                         </span>
                     </div>
-                    <h1 style={{ margin: '4px 0 0', fontSize: '1.5rem', fontWeight: 800, color: '#1B5E20' }}>
-                        Cashier Ledger & Fund Reconciliation
+                    <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: '2rem', fontWeight: 800, color: '#FFFBF3', margin: '4px 0 0', letterSpacing: '-0.02em', lineHeight: 1.15 }}>
+                        Cashier Ledger & Treasury Vault
                     </h1>
                 </div>
 
-                <div style={{ display: 'flex', gap: '10px' }}>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                        type="button"
+                        onClick={() => setShowTallyWidget(!showTallyWidget)}
+                        style={{
+                            padding: '10px 16px',
+                            backgroundColor: showTallyWidget ? 'rgba(212, 175, 55, 0.25)' : 'rgba(255, 251, 243, 0.05)',
+                            border: '1px solid rgba(212, 175, 55, 0.3)',
+                            color: '#F5E090',
+                            fontWeight: 700,
+                            fontSize: '0.825rem',
+                            borderRadius: '12px',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            transition: 'all 0.2s',
+                        }}
+                    >
+                        <Calculator size={15} />
+                        <span>Denomination Counter</span>
+                        {showTallyWidget ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </button>
+
                     <a
                         href="/api/v1/export/cash-handover"
                         target="_blank"
                         rel="noreferrer"
                         style={{
-                            padding: '10px 14px',
-                            backgroundColor: '#F1F8E9',
-                            border: '1px solid #A5D6A7',
-                            color: '#1B5E20',
+                            padding: '10px 16px',
+                            backgroundColor: 'rgba(255, 251, 243, 0.05)',
+                            border: '1px solid rgba(212, 175, 55, 0.25)',
+                            color: '#FFFBF3',
                             fontWeight: 700,
-                            fontSize: '0.8125rem',
-                            borderRadius: '6px',
+                            fontSize: '0.825rem',
+                            borderRadius: '12px',
                             textDecoration: 'none',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '6px',
+                            gap: '8px',
+                            transition: 'all 0.2s',
                         }}
                     >
-                        <Download size={14} />
+                        <Download size={15} color="#D4AF37" />
                         <span>Export CSV</span>
                     </a>
+
                     <button
                         type="button"
                         onClick={() => window.print()}
                         style={{
-                            padding: '10px 14px',
-                            backgroundColor: '#FFFFFF',
-                            border: '1px solid #BDBDBD',
-                            color: '#424242',
+                            padding: '10px 16px',
+                            backgroundColor: 'rgba(255, 251, 243, 0.05)',
+                            border: '1px solid rgba(212, 175, 55, 0.25)',
+                            color: '#FFFBF3',
                             fontWeight: 700,
-                            fontSize: '0.8125rem',
-                            borderRadius: '6px',
+                            fontSize: '0.825rem',
+                            borderRadius: '12px',
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '6px',
+                            gap: '8px',
+                            transition: 'all 0.2s',
                         }}
                     >
-                        <Printer size={14} />
+                        <Printer size={15} color="#D4AF37" />
                         <span>Print Ledger</span>
                     </button>
+
                     <button
                         type="button"
                         onClick={loadData}
                         disabled={loading}
                         style={{
-                            padding: '10px 14px',
-                            backgroundColor: '#1B5E20',
+                            padding: '10px 16px',
+                            background: 'linear-gradient(135deg, #C97B2A, #E8963A)',
                             border: 'none',
                             color: '#FFFFFF',
                             fontWeight: 700,
-                            fontSize: '0.8125rem',
-                            borderRadius: '6px',
+                            fontSize: '0.825rem',
+                            borderRadius: '12px',
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '6px',
+                            gap: '8px',
+                            boxShadow: '0 4px 16px rgba(201,123,42,0.4)',
                         }}
                     >
-                        <RefreshCw size={14} className={loading ? 'spin' : ''} />
+                        <RefreshCw size={15} className={loading ? 'spin' : ''} />
                         <span>Refresh</span>
                     </button>
                 </div>
@@ -360,292 +472,620 @@ export default function FinancePortal() {
             {feedbackMessage && (
                 <div
                     style={{
-                        backgroundColor: '#E8F5E9',
-                        color: '#1B5E20',
-                        border: '1px solid #2E7D32',
-                        borderRadius: '6px',
-                        padding: '12px 16px',
-                        marginBottom: '16px',
+                        background: 'linear-gradient(135deg, rgba(30, 92, 58, 0.2) 0%, rgba(26, 10, 4, 0.8) 100%)',
+                        color: '#34D399',
+                        border: '1.5px solid rgba(45, 138, 88, 0.4)',
+                        borderRadius: '14px',
+                        padding: '14px 20px',
+                        marginBottom: '20px',
                         fontWeight: 700,
                         fontSize: '0.875rem',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '8px',
+                        gap: '10px',
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
                     }}
                 >
-                    <CheckCircle size={18} color="#2E7D32" />
+                    <CheckCircle size={18} color="#34D399" />
                     <span>{feedbackMessage}</span>
                 </div>
             )}
 
-            {/* Cashier Balance Cards — Numbers First */}
+            {/* Interactive Physical Denomination Tally Counter (Authentic Cash Counter Tool) */}
+            {showTallyWidget && (
+                <div
+                    style={{
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.95)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.35)',
+                        borderRadius: '20px',
+                        padding: '24px 28px',
+                        marginBottom: '28px',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.55)',
+                        overflow: 'hidden',
+                    }}
+                >
+                    <div style={{ position: 'absolute', top: 0, left: '20%', right: '20%', height: '2px', background: 'linear-gradient(90deg, transparent, #D4AF37, transparent)' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
+                        <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <Calculator size={18} color="#D4AF37" />
+                                <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.2rem', fontWeight: 800, color: '#FFFBF3' }}>
+                                    Physical Note Denomination Counter (নোট গণনা)
+                                </h3>
+                            </div>
+                            <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.6)' }}>
+                                Enter note counts from the physical envelope to calculate the exact counted cash value
+                            </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                            <div style={{ textAlign: 'right' }}>
+                                <span style={{ fontSize: '0.7rem', color: 'rgba(212,175,55,0.6)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>Total Counted</span>
+                                <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '1.6rem', fontWeight: 800, color: '#34D399', fontVariantNumeric: 'tabular-nums' }}>
+                                    {formatIndianCurrency(tallyTotal)}
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={clearTally}
+                                style={{
+                                    padding: '6px 12px',
+                                    borderRadius: '8px',
+                                    backgroundColor: 'rgba(255,255,255,0.06)',
+                                    border: '1px solid rgba(255,255,255,0.15)',
+                                    color: 'rgba(212,175,55,0.7)',
+                                    fontSize: '0.75rem',
+                                    cursor: 'pointer',
+                                    fontWeight: 600,
+                                }}
+                            >
+                                Reset Notes
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px' }}>
+                        {[500, 200, 100, 50, 20, 10].map((denom) => {
+                            const count = parseInt(denominations[denom], 10) || 0;
+                            const subtotal = count * denom;
+                            return (
+                                <div
+                                    key={denom}
+                                    style={{
+                                        backgroundColor: 'rgba(255, 251, 243, 0.03)',
+                                        border: '1px solid rgba(212, 175, 55, 0.15)',
+                                        borderRadius: '12px',
+                                        padding: '12px',
+                                        textAlign: 'center',
+                                    }}
+                                >
+                                    <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#D4AF37', marginBottom: '6px' }}>
+                                        ₹{denom}
+                                    </div>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        placeholder="0 pcs"
+                                        value={denominations[denom]}
+                                        onChange={(e) => handleDenomChange(denom, e.target.value)}
+                                        style={{
+                                            width: '100%',
+                                            padding: '8px',
+                                            textAlign: 'center',
+                                            fontSize: '0.95rem',
+                                            fontWeight: 700,
+                                            borderRadius: '8px',
+                                            border: '1px solid rgba(212, 175, 55, 0.25)',
+                                            backgroundColor: 'rgba(0, 0, 0, 0.4)',
+                                            color: '#FFFBF3',
+                                            outline: 'none',
+                                        }}
+                                    />
+                                    <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.5)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                                        = {formatIndianCurrency(subtotal)}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
+            {/* 2. Cashier Balance Cards — Numbers First (Tactile Treasury Vault Cards) */}
             <div
                 style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-                    gap: '14px',
-                    marginBottom: '20px',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+                    gap: '20px',
+                    marginBottom: '28px',
                 }}
             >
-                {/* 1. Pending Count in Hand */}
+                {/* 1. Treasury Inflow Balance */}
                 <div
                     style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: '4px solid #E65100',
-                        padding: '16px',
-                        borderRadius: '6px',
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '20px',
+                        padding: '24px',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                        overflow: 'hidden',
                     }}
                 >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#616161' }}>EXPECTED CASH IN HAND</span>
-                        <Wallet size={16} color="#E65100" />
+                    <div style={{ position: 'absolute', top: 0, left: '20%', right: '20%', height: '2px', background: 'linear-gradient(90deg, transparent, #D4AF37, transparent)' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212, 175, 55, 0.65)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                            Treasury Vault Inflow
+                        </span>
+                        <div style={{ width: '34px', height: '34px', borderRadius: '10px', backgroundColor: 'rgba(212, 175, 55, 0.15)', border: '1px solid rgba(212, 175, 55, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#D4AF37' }}>
+                            <IndianRupee size={17} />
+                        </div>
                     </div>
-                    <div style={{ fontSize: '1.625rem', fontWeight: 800, color: '#E65100', marginTop: '6px' }}>
+                    <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '2.3rem', fontWeight: 800, color: '#D4AF37', letterSpacing: '-0.02em', marginBottom: '6px', fontVariantNumeric: 'tabular-nums' }}>
+                        {formatIndianCurrency(totalTreasuryInflow)}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'rgba(212, 175, 55, 0.65)', fontWeight: 600 }}>
+                        ₹{formatIndianCompact(totalReconciledCash)} Cash + ₹{formatIndianCompact(totalDirectUpi + totalBankDirect)} Digital
+                    </div>
+                </div>
+
+                {/* 2. Awaiting Cashier Count */}
+                <div
+                    style={{
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '20px',
+                        padding: '24px',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                        overflow: 'hidden',
+                    }}
+                >
+                    <div style={{ position: 'absolute', top: 0, left: '20%', right: '20%', height: '2px', background: 'linear-gradient(90deg, transparent, #C97B2A, transparent)' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212, 175, 55, 0.65)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                            Awaiting Cashier Count
+                        </span>
+                        <div style={{ width: '34px', height: '34px', borderRadius: '10px', backgroundColor: 'rgba(201, 123, 42, 0.15)', border: '1px solid rgba(201, 123, 42, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E8963A' }}>
+                            <Wallet size={17} />
+                        </div>
+                    </div>
+                    <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '2.3rem', fontWeight: 800, color: '#E8963A', letterSpacing: '-0.02em', marginBottom: '6px', fontVariantNumeric: 'tabular-nums' }}>
                         {formatIndianCurrency(totalDeclaredUnreconciled)}
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: '#B71C1C', fontWeight: 700, marginTop: '4px' }}>
-                        ● {handovers.filter((h) => h.handover_status === 'SUBMITTED').length} batches awaiting physical counting
+                    <div style={{ fontSize: '0.8rem', color: 'rgba(212, 175, 55, 0.55)', fontWeight: 600 }}>
+                        ● {handovers.filter((h) => h.handover_status === 'SUBMITTED').length} collector batches submitted
                     </div>
                 </div>
 
-                {/* 2. Reconciled & Vaulted */}
+                {/* 3. Reconciled & Counted Cash */}
                 <div
                     style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: '4px solid #1B5E20',
-                        padding: '16px',
-                        borderRadius: '6px',
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '20px',
+                        padding: '24px',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                        overflow: 'hidden',
                     }}
                 >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#616161' }}>PHYSICALLY COUNTED & VAULTED</span>
-                        <ShieldCheck size={16} color="#1B5E20" />
+                    <div style={{ position: 'absolute', top: 0, left: '20%', right: '20%', height: '2px', background: 'linear-gradient(90deg, transparent, #2D8A58, transparent)' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212, 175, 55, 0.65)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                            Physically Reconciled Cash
+                        </span>
+                        <div style={{ width: '34px', height: '34px', borderRadius: '10px', backgroundColor: 'rgba(45, 138, 88, 0.15)', border: '1px solid rgba(45, 138, 88, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#34D399' }}>
+                            <ShieldCheck size={18} />
+                        </div>
                     </div>
-                    <div style={{ fontSize: '1.625rem', fontWeight: 800, color: '#1B5E20', marginTop: '6px' }}>
+                    <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '2.3rem', fontWeight: 800, color: '#34D399', letterSpacing: '-0.02em', marginBottom: '6px', fontVariantNumeric: 'tabular-nums' }}>
                         {formatIndianCurrency(totalReconciledCash)}
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: '#2E7D32', fontWeight: 700, marginTop: '4px' }}>
-                        ✓ Verified by Cashier desk
+                    <div style={{ fontSize: '0.8rem', color: '#34D399', fontWeight: 700 }}>
+                        ✓ Physically verified & secure in vault
                     </div>
                 </div>
 
-                {/* 3. Variance / Reconciliation Status */}
+                {/* 4. Direct UPI & Bank Credits */}
                 <div
                     style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: `4px solid ${netDiscrepancy === 0 ? '#2E7D32' : netDiscrepancy > 0 ? '#1565C0' : '#C62828'}`,
-                        padding: '16px',
-                        borderRadius: '6px',
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '20px',
+                        padding: '24px',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                        overflow: 'hidden',
                     }}
                 >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#616161' }}>NET CASH VARIANCE</span>
-                        <AlertTriangle size={16} color={netDiscrepancy === 0 ? '#2E7D32' : '#C62828'} />
+                    <div style={{ position: 'absolute', top: 0, left: '20%', right: '20%', height: '2px', background: 'linear-gradient(90deg, transparent, #38BDF8, transparent)' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212, 175, 55, 0.65)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                            Direct Digital Credits
+                        </span>
+                        <div style={{ width: '34px', height: '34px', borderRadius: '10px', backgroundColor: 'rgba(56, 189, 248, 0.15)', border: '1px solid rgba(56, 189, 248, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#38BDF8' }}>
+                            <CreditCard size={17} />
+                        </div>
                     </div>
-                    <div style={{ fontSize: '1.625rem', fontWeight: 800, color: netDiscrepancy === 0 ? '#2E7D32' : netDiscrepancy > 0 ? '#1565C0' : '#C62828', marginTop: '6px' }}>
-                        {netDiscrepancy === 0 ? '₹0 (Balanced)' : `${netDiscrepancy > 0 ? '+' : ''}${formatIndianCurrency(netDiscrepancy)}`}
+                    <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '2.3rem', fontWeight: 800, color: '#38BDF8', letterSpacing: '-0.02em', marginBottom: '6px', fontVariantNumeric: 'tabular-nums' }}>
+                        {formatIndianCurrency(totalDirectUpi + totalBankDirect)}
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: '#616161', marginTop: '4px' }}>
-                        {netDiscrepancy === 0 ? '🟢 All settled batches balance exactly' : '🟡 Review discrepancy notes'}
-                    </div>
-                </div>
-
-                {/* 4. Total Budget Utilized */}
-                <div
-                    style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: '4px solid #1565C0',
-                        padding: '16px',
-                        borderRadius: '6px',
-                    }}
-                >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#616161' }}>BUDGET EXPENDITURE</span>
-                        <TrendingDown size={16} color="#1565C0" />
-                    </div>
-                    <div style={{ fontSize: '1.625rem', fontWeight: 800, color: '#1565C0', marginTop: '6px' }}>
-                        {formatIndianCurrency(totalSpent)} <span style={{ fontSize: '0.875rem', color: '#616161', fontWeight: 600 }}>/ {formatIndianCurrency(totalBudget)}</span>
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#616161', marginTop: '4px' }}>
-                        {totalBudget > 0 ? `${Math.round((totalSpent / totalBudget) * 100)}% budget utilized` : 'Allocations active'}
+                    <div style={{ fontSize: '0.8rem', color: 'rgba(56, 189, 248, 0.9)', fontWeight: 600 }}>
+                        ✓ {collections.filter((c) => c.payment_mode === 'UPI' || c.payment_mode === 'BANK_TRANSFER').length} UPI & bank receipts credited
                     </div>
                 </div>
             </div>
 
-            {/* Navigation Tabs with Min 48px Touch Targets */}
+            {/* 3. Navigation Tabs with Refined Gold Aesthetics */}
             <div
                 style={{
                     display: 'flex',
-                    borderBottom: '2px solid #E0E0E0',
-                    backgroundColor: '#FFFFFF',
-                    borderRadius: '8px 8px 0 0',
+                    background: 'rgba(26, 10, 4, 0.85)',
+                    border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                    borderRadius: '20px 20px 0 0',
+                    borderBottom: 'none',
+                    padding: '8px 12px 0',
                     overflowX: 'auto',
+                    gap: '6px',
                 }}
             >
-                <button
-                    type="button"
-                    onClick={() => setActiveTab('handovers')}
-                    style={{
-                        padding: '12px 18px',
-                        minHeight: '48px',
-                        border: 'none',
-                        borderBottom: activeTab === 'handovers' ? '4px solid #1B5E20' : '4px solid transparent',
-                        backgroundColor: activeTab === 'handovers' ? '#F9F9FB' : '#FFFFFF',
-                        color: activeTab === 'handovers' ? '#1B5E20' : '#616161',
-                        fontWeight: 800,
-                        fontSize: '0.875rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    <FileSpreadsheet size={16} />
-                    <span>Cash Handover Desk</span>
-                    <span style={{ backgroundColor: '#E8F5E9', color: '#1B5E20', fontSize: '0.6875rem', padding: '1px 6px', borderRadius: '10px' }}>
-                        {handovers.length}
-                    </span>
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => setActiveTab('budgets')}
-                    style={{
-                        padding: '12px 18px',
-                        minHeight: '48px',
-                        border: 'none',
-                        borderBottom: activeTab === 'budgets' ? '4px solid #1B5E20' : '4px solid transparent',
-                        backgroundColor: activeTab === 'budgets' ? '#F9F9FB' : '#FFFFFF',
-                        color: activeTab === 'budgets' ? '#1B5E20' : '#616161',
-                        fontWeight: 800,
-                        fontSize: '0.875rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    <PieChart size={16} />
-                    <span>Fund Allocations</span>
-                    <span style={{ backgroundColor: '#E3F2FD', color: '#1565C0', fontSize: '0.6875rem', padding: '1px 6px', borderRadius: '10px' }}>
-                        {budgets.length}
-                    </span>
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => setActiveTab('expenses')}
-                    style={{
-                        padding: '12px 18px',
-                        minHeight: '48px',
-                        border: 'none',
-                        borderBottom: activeTab === 'expenses' ? '4px solid #1B5E20' : '4px solid transparent',
-                        backgroundColor: activeTab === 'expenses' ? '#F9F9FB' : '#FFFFFF',
-                        color: activeTab === 'expenses' ? '#1B5E20' : '#616161',
-                        fontWeight: 800,
-                        fontSize: '0.875rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    <Receipt size={16} />
-                    <span>Expense Vouchers</span>
-                    <span style={{ backgroundColor: '#FFF3E0', color: '#E65100', fontSize: '0.6875rem', padding: '1px 6px', borderRadius: '10px' }}>
-                        {expenses.length}
-                    </span>
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => setActiveTab('unpaid')}
-                    style={{
-                        padding: '12px 18px',
-                        minHeight: '48px',
-                        border: 'none',
-                        borderBottom: activeTab === 'unpaid' ? '4px solid #1B5E20' : '4px solid transparent',
-                        backgroundColor: activeTab === 'unpaid' ? '#F9F9FB' : '#FFFFFF',
-                        color: activeTab === 'unpaid' ? '#1B5E20' : '#616161',
-                        fontWeight: 800,
-                        fontSize: '0.875rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    <MessageSquare size={16} color="#E65100" />
-                    <span>Unpaid Accounts & Reminders</span>
-                    <span style={{ backgroundColor: '#FFE0B2', color: '#E65100', fontSize: '0.6875rem', padding: '1px 6px', borderRadius: '10px' }}>
-                        {SAMPLE_UNPAID_ACCOUNTS.length}
-                    </span>
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => setActiveTab('anomalies')}
-                    style={{
-                        padding: '12px 18px',
-                        minHeight: '48px',
-                        border: 'none',
-                        borderBottom: activeTab === 'anomalies' ? '4px solid #1B5E20' : '4px solid transparent',
-                        backgroundColor: activeTab === 'anomalies' ? '#F9F9FB' : '#FFFFFF',
-                        color: activeTab === 'anomalies' ? '#1B5E20' : '#616161',
-                        fontWeight: 800,
-                        fontSize: '0.875rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    <AlertTriangle size={16} color="#C62828" />
-                    <span>Discrepancy Review Logs</span>
-                </button>
+                {[
+                    { id: 'collections', label: 'Collections Register', icon: Receipt, count: collections.length },
+                    { id: 'handovers', label: 'Cash Handover Desk', icon: FileSpreadsheet, count: handovers.length },
+                    { id: 'budgets', label: 'Fund Allocations', icon: PieChart, count: budgets.length },
+                    { id: 'expenses', label: 'Expense Vouchers', icon: Receipt, count: expenses.length },
+                    { id: 'unpaid', label: 'Unpaid Pledges', icon: MessageSquare, count: unpaidAccounts.length },
+                    { id: 'anomalies', label: 'Discrepancy Review', icon: AlertTriangle, count: anomalies.length },
+                ].map((t) => {
+                    const Icon = t.icon;
+                    const isActive = activeTab === t.id;
+                    return (
+                        <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setActiveTab(t.id)}
+                            style={{
+                                padding: '12px 18px',
+                                minHeight: '48px',
+                                border: 'none',
+                                borderBottom: isActive ? '3px solid #D4AF37' : '3px solid transparent',
+                                backgroundColor: isActive ? 'rgba(212, 175, 55, 0.12)' : 'transparent',
+                                color: isActive ? '#FFFBF3' : 'rgba(212, 175, 55, 0.6)',
+                                fontWeight: 700,
+                                fontSize: '0.85rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                whiteSpace: 'nowrap',
+                                borderRadius: '12px 12px 0 0',
+                                transition: 'all 0.2s',
+                            }}
+                        >
+                            <Icon size={16} color={isActive ? '#D4AF37' : 'rgba(212, 175, 55, 0.6)'} />
+                            <span>{t.label}</span>
+                            {t.count !== undefined && (
+                                <span style={{
+                                    backgroundColor: isActive ? '#D4AF37' : 'rgba(255, 255, 255, 0.08)',
+                                    color: isActive ? '#1A0A04' : 'rgba(212, 175, 55, 0.7)',
+                                    fontSize: '0.7rem',
+                                    fontWeight: 800,
+                                    padding: '2px 8px',
+                                    borderRadius: '10px',
+                                }}>
+                                    {t.count}
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
             </div>
+
+            {/* TAB: COLLECTIONS & RECEIPTS REGISTER */}
+            {activeTab === 'collections' && (
+                <div
+                    style={{
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '0 0 20px 20px',
+                        overflow: 'hidden',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                    }}
+                >
+                    {/* Header bar with filters and search */}
+                    <div
+                        style={{
+                            padding: '18px 24px',
+                            backgroundColor: 'rgba(255, 251, 243, 0.02)',
+                            borderBottom: '1px solid rgba(212, 175, 55, 0.15)',
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '16px',
+                        }}
+                    >
+                        <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <Receipt size={18} color="#D4AF37" />
+                                <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.2rem', fontWeight: 800, color: '#FFFBF3' }}>
+                                    Live Collections & Receipt Register (সকল কালেকশন ও রসিদ খাতা)
+                                </h3>
+                            </div>
+                            <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.65)' }}>
+                                Real-time incoming receipts from street collections, direct QR / UPI transfers, and pledges
+                            </span>
+                        </div>
+
+                        {/* Search and Filters */}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+                            <div style={{ position: 'relative' }}>
+                                <Search size={14} color="#D4AF37" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', opacity: 0.7 }} />
+                                <input
+                                    type="text"
+                                    placeholder="Search donor, receipt, collector..."
+                                    value={collectionSearch}
+                                    onChange={(e) => setCollectionSearch(e.target.value)}
+                                    style={{
+                                        padding: '8px 12px 8px 34px',
+                                        backgroundColor: 'rgba(0, 0, 0, 0.4)',
+                                        border: '1px solid rgba(212, 175, 55, 0.25)',
+                                        borderRadius: '10px',
+                                        color: '#FFFBF3',
+                                        fontSize: '0.8rem',
+                                        outline: 'none',
+                                        minWidth: '220px',
+                                    }}
+                                />
+                            </div>
+
+                            <div style={{ display: 'flex', backgroundColor: 'rgba(0, 0, 0, 0.3)', borderRadius: '10px', padding: '3px', border: '1px solid rgba(212, 175, 55, 0.2)' }}>
+                                {[
+                                    { key: 'ALL', label: 'All' },
+                                    { key: 'CASH', label: 'Cash' },
+                                    { key: 'UPI', label: 'UPI' },
+                                    { key: 'BANK_TRANSFER', label: 'Bank' },
+                                ].map((tab) => (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        onClick={() => setCollectionFilter(tab.key)}
+                                        style={{
+                                            padding: '6px 12px',
+                                            borderRadius: '8px',
+                                            border: 'none',
+                                            backgroundColor: collectionFilter === tab.key ? '#D4AF37' : 'transparent',
+                                            color: collectionFilter === tab.key ? '#1A0A04' : 'rgba(212, 175, 55, 0.7)',
+                                            fontSize: '0.75rem',
+                                            fontWeight: 800,
+                                            cursor: 'pointer',
+                                            transition: 'all 0.2s',
+                                        }}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Quick Summary Pill Bar */}
+                    <div
+                        style={{
+                            padding: '12px 24px',
+                            backgroundColor: 'rgba(0, 0, 0, 0.25)',
+                            borderBottom: '1px solid rgba(212, 175, 55, 0.1)',
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: '20px',
+                            fontSize: '0.78rem',
+                            color: 'rgba(212, 175, 55, 0.8)',
+                        }}
+                    >
+                        <div>
+                            <span>Total Receipts: </span>
+                            <strong style={{ color: '#FFFBF3' }}>{filteredCollections.length} entries</strong>
+                        </div>
+                        <div>
+                            <span>Total Collections: </span>
+                            <strong style={{ color: '#34D399', fontFamily: "'Playfair Display', serif" }}>
+                                {formatIndianCurrency(
+                                    filteredCollections
+                                        .filter((c) => c.payment_status !== 'PENDING')
+                                        .reduce((sum, c) => sum + Number(c.amount || 0), 0)
+                                )}
+                            </strong>
+                        </div>
+                        <div>
+                            <span>Cash Total: </span>
+                            <strong style={{ color: '#F5E090', fontFamily: "'Playfair Display', serif" }}>
+                                {formatIndianCurrency(
+                                    filteredCollections
+                                        .filter((c) => c.payment_mode === 'CASH' && c.payment_status !== 'PENDING')
+                                        .reduce((sum, c) => sum + Number(c.amount || 0), 0)
+                                )}
+                            </strong>
+                        </div>
+                        <div>
+                            <span>UPI & Bank Direct: </span>
+                            <strong style={{ color: '#38BDF8', fontFamily: "'Playfair Display', serif" }}>
+                                {formatIndianCurrency(
+                                    filteredCollections
+                                        .filter((c) => (c.payment_mode === 'UPI' || c.payment_mode === 'BANK_TRANSFER' || c.payment_mode === 'CHEQUE') && c.payment_status !== 'PENDING')
+                                        .reduce((sum, c) => sum + Number(c.amount || 0), 0)
+                                )}
+                            </strong>
+                        </div>
+                    </div>
+
+                    {/* Table */}
+                    <div style={{ overflowX: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                            <thead>
+                                <tr style={{ backgroundColor: 'rgba(0, 0, 0, 0.35)', borderBottom: '1.5px solid rgba(212, 175, 55, 0.2)', textAlign: 'left' }}>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Receipt & Date</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Donor Name & Contact</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Collector / Channel</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Mode</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Status</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Amount (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filteredCollections.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="6" style={{ padding: '48px 18px', textAlign: 'center', color: 'rgba(212, 175, 55, 0.5)' }}>
+                                            No collections match your filter or search query.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredCollections.map((col, idx) => (
+                                        <tr
+                                            key={col.id || idx}
+                                            style={{
+                                                borderBottom: '1px solid rgba(212, 175, 55, 0.1)',
+                                                backgroundColor: idx % 2 === 0 ? 'rgba(255, 251, 243, 0.015)' : 'rgba(255, 251, 243, 0.035)',
+                                            }}
+                                        >
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <div style={{ fontWeight: 800, color: '#D4AF37', letterSpacing: '0.02em' }}>
+                                                    {col.receipt_number}
+                                                </div>
+                                                <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
+                                                    {col.created_at ? new Date(col.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Today'}
+                                                </div>
+                                            </td>
+
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <div style={{ fontWeight: 700, color: '#FFFBF3' }}>{col.donor_name}</div>
+                                                <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.6)' }}>
+                                                    {col.phone ? col.phone : col.zone ? col.zone : 'General Area'}
+                                                </div>
+                                                {col.notes && (
+                                                    <div style={{ fontSize: '0.72rem', color: 'rgba(212, 175, 55, 0.45)', fontStyle: 'italic', marginTop: '2px' }}>
+                                                        "{col.notes}"
+                                                    </div>
+                                                )}
+                                            </td>
+
+                                            <td style={{ padding: '16px 18px', color: 'rgba(212, 175, 55, 0.85)' }}>
+                                                <div style={{ fontWeight: 600 }}>{col.collector_name || 'Field Agent'}</div>
+                                                <div style={{ fontSize: '0.72rem', color: 'rgba(212, 175, 55, 0.5)' }}>
+                                                    {col.payment_mode === 'CASH' ? 'Cash Collection Bag' : 'Direct Digital Gateway'}
+                                                </div>
+                                            </td>
+
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <span
+                                                    style={{
+                                                        fontSize: '0.75rem',
+                                                        fontWeight: 800,
+                                                        padding: '4px 10px',
+                                                        borderRadius: '6px',
+                                                        backgroundColor:
+                                                            col.payment_mode === 'CASH'
+                                                                ? 'rgba(201, 123, 42, 0.15)'
+                                                                : col.payment_mode === 'UPI'
+                                                                    ? 'rgba(56, 189, 248, 0.15)'
+                                                                    : 'rgba(168, 85, 247, 0.15)',
+                                                        color:
+                                                            col.payment_mode === 'CASH'
+                                                                ? '#F5E090'
+                                                                : col.payment_mode === 'UPI'
+                                                                    ? '#38BDF8'
+                                                                    : '#C084FC',
+                                                        border: `1px solid ${col.payment_mode === 'CASH'
+                                                                ? 'rgba(201, 123, 42, 0.35)'
+                                                                : col.payment_mode === 'UPI'
+                                                                    ? 'rgba(56, 189, 248, 0.35)'
+                                                                    : 'rgba(168, 85, 247, 0.35)'
+                                                            }`,
+                                                    }}
+                                                >
+                                                    {col.payment_mode}
+                                                </span>
+                                            </td>
+
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <span
+                                                    style={{
+                                                        fontSize: '0.75rem',
+                                                        fontWeight: 800,
+                                                        padding: '4px 10px',
+                                                        borderRadius: '6px',
+                                                        backgroundColor:
+                                                            col.payment_status === 'PAID'
+                                                                ? 'rgba(45, 138, 88, 0.15)'
+                                                                : col.payment_status === 'PARTIAL'
+                                                                    ? 'rgba(245, 158, 11, 0.15)'
+                                                                    : 'rgba(239, 68, 68, 0.15)',
+                                                        color:
+                                                            col.payment_status === 'PAID'
+                                                                ? '#34D399'
+                                                                : col.payment_status === 'PARTIAL'
+                                                                    ? '#F59E0B'
+                                                                    : '#F87171',
+                                                        border: `1px solid ${col.payment_status === 'PAID'
+                                                                ? 'rgba(45, 138, 88, 0.35)'
+                                                                : col.payment_status === 'PARTIAL'
+                                                                    ? 'rgba(245, 158, 11, 0.35)'
+                                                                    : 'rgba(239, 68, 68, 0.35)'
+                                                            }`,
+                                                    }}
+                                                >
+                                                    {col.payment_status}
+                                                </span>
+                                            </td>
+
+                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: col.payment_status === 'PENDING' ? '#F87171' : '#34D399', fontSize: '1.15rem', fontVariantNumeric: 'tabular-nums' }}>
+                                                {formatIndianCurrency(col.amount)}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
 
             {/* TAB 1: CASH HANDOVER DESK */}
             {activeTab === 'handovers' && (
                 <div
                     style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: 'none',
-                        borderRadius: '0 0 8px 8px',
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '0 0 20px 20px',
                         overflow: 'hidden',
-                        boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
                     }}
                 >
-                    <div style={{ padding: '14px 18px', backgroundColor: '#F9F9FB', borderBottom: '1px solid #E0E0E0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ padding: '16px 24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                         <div>
-                            <h3 style={{ margin: 0, fontSize: '0.9375rem', fontWeight: 800, color: '#1B5E20' }}>
+                            <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.15rem', fontWeight: 800, color: '#FFFBF3' }}>
                                 Physical Cash Handover Register
                             </h3>
-                            <span style={{ fontSize: '0.75rem', color: '#616161' }}>
+                            <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
                                 Compare field collector cash declarations with physical vault count
                             </span>
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: '#D4AF37', fontWeight: 700, backgroundColor: 'rgba(212, 175, 55, 0.08)', padding: '4px 12px', borderRadius: '12px', border: '1px solid rgba(212, 175, 55, 0.2)' }}>
+                            Treasury Log Active
                         </div>
                     </div>
 
                     <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                             <thead>
-                                <tr style={{ backgroundColor: '#F5F5F5', borderBottom: '2px solid #E0E0E0', textAlign: 'left' }}>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Collector & Batch</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'right' }}>Declared Cash</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', width: '220px' }}>Counted Cash Value</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Status</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'center' }}>Reconciliation Action</th>
+                                <tr style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', borderBottom: '1.5px solid rgba(212, 175, 55, 0.2)', textAlign: 'left' }}>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Collector & Batch</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Declared Cash</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', width: '250px', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Counted Cash Value</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Status Stamp</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'center', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Reconciliation</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -661,43 +1101,43 @@ export default function FinancePortal() {
                                         <tr
                                             key={h.id}
                                             style={{
-                                                borderBottom: '1px solid #E0E0E0',
-                                                backgroundColor: isDeviated ? '#FFFDE7' : idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA',
+                                                borderBottom: '1px solid rgba(212, 175, 55, 0.1)',
+                                                backgroundColor: isDeviated ? 'rgba(192, 57, 43, 0.08)' : idx % 2 === 0 ? 'rgba(255, 251, 243, 0.015)' : 'rgba(255, 251, 243, 0.035)',
                                                 verticalAlign: 'top',
                                             }}
                                         >
                                             {/* Collector & Batch Info */}
-                                            <td style={{ padding: '12px 14px' }}>
-                                                <div style={{ fontWeight: 800, color: '#1B5E20', fontSize: '0.875rem' }}>
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <div style={{ fontWeight: 800, color: '#FFFBF3', fontSize: '0.925rem' }}>
                                                     {h.collector_name}
                                                 </div>
-                                                <div style={{ fontSize: '0.6875rem', color: '#616161', marginTop: '2px' }}>
+                                                <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)', marginTop: '3px' }}>
                                                     Zone: {h.zone || 'Kolkata Field Batch'} • {new Date(h.submitted_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                 </div>
                                                 {h.notes && (
-                                                    <div style={{ fontSize: '0.6875rem', color: '#757575', fontStyle: 'italic', marginTop: '2px' }}>
+                                                    <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.7)', fontStyle: 'italic', marginTop: '3px' }}>
                                                         "{h.notes}"
                                                     </div>
                                                 )}
                                             </td>
 
                                             {/* Declared Cash Total */}
-                                            <td style={{ padding: '12px 14px', textAlign: 'right' }}>
-                                                <span style={{ fontSize: '1rem', fontWeight: 800, color: '#212121' }}>
+                                            <td style={{ padding: '16px 18px', textAlign: 'right' }}>
+                                                <span style={{ fontFamily: "'Playfair Display', serif", fontSize: '1.15rem', fontWeight: 800, color: '#D4AF37', fontVariantNumeric: 'tabular-nums' }}>
                                                     {formatIndianCurrency(h.amount_declared)}
                                                 </span>
                                             </td>
 
                                             {/* Counted Cash Value input cell */}
-                                            <td style={{ padding: '12px 14px' }}>
+                                            <td style={{ padding: '16px 18px' }}>
                                                 {isReconciled ? (
-                                                    <div style={{ fontWeight: 800, color: '#2E7D32', fontSize: '0.9375rem' }}>
-                                                        {formatIndianCurrency(h.amount_verified)} (Counted)
+                                                    <div style={{ fontFamily: "'Playfair Display', serif", fontWeight: 800, color: '#34D399', fontSize: '1.1rem', fontVariantNumeric: 'tabular-nums' }}>
+                                                        {formatIndianCurrency(h.amount_verified)} <span style={{ fontSize: '0.75rem', color: 'rgba(212,175,55,0.6)', fontFamily: "'Sora', sans-serif" }}>(Counted)</span>
                                                     </div>
                                                 ) : (
                                                     <div>
                                                         <div style={{ position: 'relative' }}>
-                                                            <span style={{ position: 'absolute', left: '10px', top: '9px', fontWeight: 700, color: '#757575' }}>₹</span>
+                                                            <span style={{ position: 'absolute', left: '12px', top: '11px', fontWeight: 700, color: 'rgba(212, 175, 55, 0.6)' }}>₹</span>
                                                             <input
                                                                 type="number"
                                                                 min="0"
@@ -708,12 +1148,14 @@ export default function FinancePortal() {
                                                                 style={{
                                                                     width: '100%',
                                                                     minHeight: '44px',
-                                                                    padding: '8px 10px 8px 24px',
-                                                                    fontSize: '0.875rem',
+                                                                    padding: '8px 12px 8px 28px',
+                                                                    fontSize: '0.9rem',
                                                                     fontWeight: 700,
-                                                                    border: isDeviated ? '2px solid #E65100' : '1px solid #BDBDBD',
-                                                                    borderRadius: '4px',
-                                                                    backgroundColor: '#FFFFFF',
+                                                                    border: isDeviated ? '1.5px solid #F87171' : '1px solid rgba(212, 175, 55, 0.3)',
+                                                                    borderRadius: '8px',
+                                                                    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+                                                                    color: '#FFFBF3',
+                                                                    outline: 'none',
                                                                 }}
                                                             />
                                                         </div>
@@ -722,22 +1164,22 @@ export default function FinancePortal() {
                                                         {isDeviated && (
                                                             <div
                                                                 style={{
-                                                                    marginTop: '8px',
-                                                                    padding: '8px',
-                                                                    backgroundColor: '#FFF3E0',
-                                                                    border: '1px solid #FFE0B2',
-                                                                    borderRadius: '4px',
+                                                                    marginTop: '10px',
+                                                                    padding: '10px 12px',
+                                                                    backgroundColor: 'rgba(192, 57, 43, 0.15)',
+                                                                    border: '1px solid rgba(248, 113, 113, 0.35)',
+                                                                    borderRadius: '8px',
                                                                 }}
                                                             >
-                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#E65100', fontWeight: 800, fontSize: '0.6875rem', marginBottom: '6px' }}>
-                                                                    <AlertTriangle size={13} />
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#F87171', fontWeight: 800, fontSize: '0.75rem', marginBottom: '6px' }}>
+                                                                    <AlertTriangle size={14} />
                                                                     <span>
-                                                                        Discrepancy: {formatIndianCurrency(Math.abs(parsedCounted - Number(h.amount_declared)))} {parsedCounted > Number(h.amount_declared) ? 'Excess' : 'Shortage'}
+                                                                        Variance: {formatIndianCurrency(Math.abs(parsedCounted - Number(h.amount_declared)))} {parsedCounted > Number(h.amount_declared) ? 'Excess' : 'Shortage'}
                                                                     </span>
                                                                 </div>
 
-                                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.6875rem' }}>
-                                                                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', cursor: 'pointer' }}>
+                                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.75rem', color: 'rgba(212,175,55,0.85)' }}>
+                                                                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                                                                         <input
                                                                             type="radio"
                                                                             name={`action-${h.id}`}
@@ -747,7 +1189,7 @@ export default function FinancePortal() {
                                                                         <span>Log to Discrepancy Review Queue</span>
                                                                     </label>
 
-                                                                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', cursor: 'pointer' }}>
+                                                                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                                                                         <input
                                                                             type="radio"
                                                                             name={`action-${h.id}`}
@@ -764,33 +1206,33 @@ export default function FinancePortal() {
                                             </td>
 
                                             {/* Status Badge */}
-                                            <td style={{ padding: '12px 14px' }}>
+                                            <td style={{ padding: '16px 18px' }}>
                                                 <span
                                                     style={{
                                                         display: 'inline-block',
-                                                        padding: '3px 8px',
-                                                        borderRadius: '4px',
-                                                        fontSize: '0.6875rem',
+                                                        padding: '4px 10px',
+                                                        borderRadius: '8px',
+                                                        fontSize: '0.75rem',
                                                         fontWeight: 800,
+                                                        letterSpacing: '0.04em',
                                                         backgroundColor:
                                                             h.handover_status === 'RECONCILED'
-                                                                ? '#E8F5E9'
+                                                                ? 'rgba(45, 138, 88, 0.15)'
                                                                 : h.handover_status === 'DISPUTED'
-                                                                ? '#FFEBEE'
-                                                                : '#FFF9C4',
+                                                                    ? 'rgba(192, 57, 43, 0.15)'
+                                                                    : 'rgba(201, 123, 42, 0.15)',
                                                         color:
                                                             h.handover_status === 'RECONCILED'
-                                                                ? '#2E7D32'
+                                                                ? '#34D399'
                                                                 : h.handover_status === 'DISPUTED'
-                                                                ? '#C62828'
-                                                                : '#E65100',
-                                                        border: `1px solid ${
-                                                            h.handover_status === 'RECONCILED'
-                                                                ? '#2E7D32'
+                                                                    ? '#F87171'
+                                                                    : '#E8963A',
+                                                        border: `1px solid ${h.handover_status === 'RECONCILED'
+                                                                ? 'rgba(45, 138, 88, 0.35)'
                                                                 : h.handover_status === 'DISPUTED'
-                                                                ? '#C62828'
-                                                                : '#F9A825'
-                                                        }`,
+                                                                    ? 'rgba(192, 57, 43, 0.35)'
+                                                                    : 'rgba(201, 123, 42, 0.35)'
+                                                            }`,
                                                     }}
                                                 >
                                                     {h.handover_status}
@@ -798,28 +1240,29 @@ export default function FinancePortal() {
                                             </td>
 
                                             {/* Action Buttons */}
-                                            <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                                            <td style={{ padding: '16px 18px', textAlign: 'center' }}>
                                                 {isReconciled ? (
-                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#2E7D32', fontWeight: 700, fontSize: '0.75rem' }}>
-                                                        <Check size={14} /> Reconciled
+                                                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#34D399', fontWeight: 700, fontSize: '0.8rem' }}>
+                                                        <Check size={16} /> Reconciled
                                                     </div>
                                                 ) : (
-                                                    <div style={{ display: 'inline-flex', gap: '6px' }}>
+                                                    <div style={{ display: 'inline-flex', gap: '8px' }}>
                                                         <button
                                                             type="button"
                                                             disabled={reconcilingId === h.id || !hasEntered}
                                                             onClick={() => handleReconcile(h, 'RECONCILE')}
                                                             style={{
-                                                                minHeight: '44px',
-                                                                padding: '6px 14px',
-                                                                backgroundColor: '#1B5E20',
+                                                                minHeight: '40px',
+                                                                padding: '6px 16px',
+                                                                background: hasEntered ? 'linear-gradient(135deg, #1E5C3A, #2D8A58)' : 'rgba(255,255,255,0.05)',
                                                                 color: '#FFFFFF',
                                                                 border: 'none',
-                                                                borderRadius: '4px',
+                                                                borderRadius: '8px',
                                                                 fontWeight: 700,
-                                                                fontSize: '0.75rem',
+                                                                fontSize: '0.8rem',
                                                                 cursor: hasEntered ? 'pointer' : 'not-allowed',
-                                                                opacity: hasEntered ? 1 : 0.6,
+                                                                opacity: hasEntered ? 1 : 0.5,
+                                                                boxShadow: hasEntered ? '0 4px 12px rgba(30, 92, 58, 0.3)' : 'none',
                                                             }}
                                                         >
                                                             {reconcilingId === h.id ? 'Saving...' : 'Reconcile'}
@@ -831,14 +1274,14 @@ export default function FinancePortal() {
                                                                 disabled={reconcilingId === h.id}
                                                                 onClick={() => handleReconcile(h, 'DISPUTE')}
                                                                 style={{
-                                                                    minHeight: '44px',
-                                                                    padding: '6px 12px',
-                                                                    backgroundColor: '#FFEBEE',
-                                                                    color: '#C62828',
-                                                                    border: '1px solid #C62828',
-                                                                    borderRadius: '4px',
+                                                                    minHeight: '40px',
+                                                                    padding: '6px 14px',
+                                                                    backgroundColor: 'rgba(192, 57, 43, 0.2)',
+                                                                    color: '#F87171',
+                                                                    border: '1px solid rgba(248, 113, 113, 0.4)',
+                                                                    borderRadius: '8px',
                                                                     fontWeight: 700,
-                                                                    fontSize: '0.75rem',
+                                                                    fontSize: '0.8rem',
                                                                     cursor: 'pointer',
                                                                 }}
                                                             >
@@ -861,34 +1304,32 @@ export default function FinancePortal() {
             {activeTab === 'budgets' && (
                 <div
                     style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: 'none',
-                        borderRadius: '0 0 8px 8px',
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '0 0 20px 20px',
                         overflow: 'hidden',
-                        boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
                     }}
                 >
-                    <div style={{ padding: '14px 18px', backgroundColor: '#F9F9FB', borderBottom: '1px solid #E0E0E0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '0.9375rem', fontWeight: 800, color: '#1B5E20' }}>
-                                Campaign Budget Allocations (বাজেট বরাদ্দ)
-                            </h3>
-                            <span style={{ fontSize: '0.75rem', color: '#616161' }}>
-                                Category-wise budget limits vs actual money spent
-                            </span>
-                        </div>
+                    <div style={{ padding: '16px 24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)' }}>
+                        <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.15rem', fontWeight: 800, color: '#FFFBF3' }}>
+                            Campaign Budget Allocations (বাজেট বরাদ্দ)
+                        </h3>
+                        <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
+                            Category-wise festival budget limits vs actual expenditure
+                        </span>
                     </div>
 
                     <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                             <thead>
-                                <tr style={{ backgroundColor: '#F5F5F5', borderBottom: '2px solid #E0E0E0', textAlign: 'left' }}>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Category</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'right' }}>Allocated Budget</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'right' }}>Total Spent</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'right' }}>Remaining Balance</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', width: '180px' }}>Utilization</th>
+                                <tr style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', borderBottom: '1.5px solid rgba(212, 175, 55, 0.2)', textAlign: 'left' }}>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Category</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Allocated Budget</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total Spent</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Remaining Balance</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', width: '200px', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Utilization</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -896,32 +1337,33 @@ export default function FinancePortal() {
                                     const rem = Number(b.allocated_amount) - Number(b.spent_amount);
                                     const pct = Math.min(100, Math.round((Number(b.spent_amount) / (Number(b.allocated_amount) || 1)) * 100));
                                     return (
-                                        <tr key={b.id || idx} style={{ borderBottom: '1px solid #E0E0E0', backgroundColor: idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA' }}>
-                                            <td style={{ padding: '12px 14px' }}>
-                                                <div style={{ fontWeight: 800, color: '#212121' }}>{b.category_name}</div>
-                                                {b.notes && <div style={{ fontSize: '0.6875rem', color: '#616161' }}>{b.notes}</div>}
+                                        <tr key={b.id || idx} style={{ borderBottom: '1px solid rgba(212, 175, 55, 0.1)', backgroundColor: idx % 2 === 0 ? 'rgba(255, 251, 243, 0.015)' : 'rgba(255, 251, 243, 0.035)' }}>
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <div style={{ fontWeight: 800, color: '#FFFBF3' }}>{b.category_name}</div>
+                                                {b.notes && <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>{b.notes}</div>}
                                             </td>
-                                            <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 700 }}>
+                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 700, color: '#FFFBF3', fontVariantNumeric: 'tabular-nums' }}>
                                                 {formatIndianCurrency(b.allocated_amount)}
                                             </td>
-                                            <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#C62828' }}>
+                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: '#F87171', fontVariantNumeric: 'tabular-nums' }}>
                                                 {formatIndianCurrency(b.spent_amount)}
                                             </td>
-                                            <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: rem >= 0 ? '#2E7D32' : '#C62828' }}>
+                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: rem >= 0 ? '#34D399' : '#F87171', fontVariantNumeric: 'tabular-nums' }}>
                                                 {formatIndianCurrency(rem)}
                                             </td>
-                                            <td style={{ padding: '12px 14px' }}>
+                                            <td style={{ padding: '16px 18px' }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                    <div style={{ flex: 1, backgroundColor: '#E0E0E0', borderRadius: '4px', height: '8px', overflow: 'hidden' }}>
+                                                    <div style={{ flex: 1, backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: '999px', height: '8px', overflow: 'hidden' }}>
                                                         <div
                                                             style={{
                                                                 width: `${pct}%`,
-                                                                backgroundColor: pct > 90 ? '#C62828' : pct > 75 ? '#F9A825' : '#2E7D32',
+                                                                backgroundColor: pct > 90 ? '#F87171' : pct > 75 ? '#F59E0B' : '#34D399',
                                                                 height: '100%',
+                                                                borderRadius: '999px',
                                                             }}
                                                         />
                                                     </div>
-                                                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#424242', width: '36px', textAlign: 'right' }}>
+                                                    <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#D4AF37', width: '38px', textAlign: 'right' }}>
                                                         {pct}%
                                                     </span>
                                                 </div>
@@ -939,34 +1381,34 @@ export default function FinancePortal() {
             {activeTab === 'expenses' && (
                 <div
                     style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: 'none',
-                        borderRadius: '0 0 8px 8px',
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '0 0 20px 20px',
                         overflow: 'hidden',
-                        boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
                     }}
                 >
                     {/* Log New Expense Voucher Form */}
-                    <div style={{ padding: '18px', backgroundColor: '#F9F9FB', borderBottom: '2px solid #E0E0E0' }}>
-                        <h3 style={{ margin: '0 0 12px', fontSize: '0.9375rem', fontWeight: 800, color: '#1B5E20' }}>
+                    <div style={{ padding: '24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)' }}>
+                        <h3 style={{ margin: '0 0 16px', fontFamily: "'Playfair Display', serif", fontSize: '1.2rem', fontWeight: 800, color: '#FFFBF3' }}>
                             + Log New Cash / Bank Expense Voucher
                         </h3>
-                        <form onSubmit={handleAddExpense} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', alignItems: 'flex-end' }}>
+                        <form onSubmit={handleAddExpense} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', alignItems: 'flex-end' }}>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#424242', marginBottom: '4px' }}>Category *</label>
+                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>Category *</label>
                                 <select
                                     value={expCategory}
                                     onChange={(e) => setExpCategory(e.target.value)}
-                                    style={{ width: '100%', minHeight: '44px', padding: '8px', borderRadius: '4px', border: '1px solid #BDBDBD', fontWeight: 600 }}
+                                    style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', fontWeight: 600, outline: 'none' }}
                                 >
                                     {budgets.map((b) => (
-                                        <option key={b.id} value={b.category_name}>{b.category_name}</option>
+                                        <option key={b.id} value={b.category_name} style={{ backgroundColor: '#1A0A04' }}>{b.category_name}</option>
                                     ))}
                                 </select>
                             </div>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#424242', marginBottom: '4px' }}>Amount (₹) *</label>
+                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>Amount (₹) *</label>
                                 <input
                                     type="number"
                                     required
@@ -974,41 +1416,41 @@ export default function FinancePortal() {
                                     placeholder="e.g. 5000"
                                     value={expAmount}
                                     onChange={(e) => setExpAmount(e.target.value)}
-                                    style={{ width: '100%', minHeight: '44px', padding: '8px', borderRadius: '4px', border: '1px solid #BDBDBD', fontWeight: 700 }}
+                                    style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', fontWeight: 700, outline: 'none' }}
                                 />
                             </div>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#424242', marginBottom: '4px' }}>Paid To (Vendor / Person) *</label>
+                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>Paid To (Vendor / Person) *</label>
                                 <input
                                     type="text"
                                     required
                                     placeholder="e.g. Maa Tara Sound"
                                     value={expPaidTo}
                                     onChange={(e) => setExpPaidTo(e.target.value)}
-                                    style={{ width: '100%', minHeight: '44px', padding: '8px', borderRadius: '4px', border: '1px solid #BDBDBD' }}
+                                    style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', outline: 'none' }}
                                 />
                             </div>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#424242', marginBottom: '4px' }}>Payment Mode</label>
+                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>Payment Mode</label>
                                 <select
                                     value={expMode}
                                     onChange={(e) => setExpMode(e.target.value)}
-                                    style={{ width: '100%', minHeight: '44px', padding: '8px', borderRadius: '4px', border: '1px solid #BDBDBD' }}
+                                    style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', outline: 'none' }}
                                 >
-                                    <option value="CASH">CASH</option>
-                                    <option value="UPI">UPI</option>
-                                    <option value="BANK_TRANSFER">BANK TRANSFER</option>
-                                    <option value="CHEQUE">CHEQUE</option>
+                                    <option value="CASH" style={{ backgroundColor: '#1A0A04' }}>CASH</option>
+                                    <option value="UPI" style={{ backgroundColor: '#1A0A04' }}>UPI</option>
+                                    <option value="BANK_TRANSFER" style={{ backgroundColor: '#1A0A04' }}>BANK TRANSFER</option>
+                                    <option value="CHEQUE" style={{ backgroundColor: '#1A0A04' }}>CHEQUE</option>
                                 </select>
                             </div>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#424242', marginBottom: '4px' }}>Voucher No / Notes</label>
+                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>Voucher No / Notes</label>
                                 <input
                                     type="text"
                                     placeholder="e.g. VCH-044, Advance"
                                     value={expNotes}
                                     onChange={(e) => setExpNotes(e.target.value)}
-                                    style={{ width: '100%', minHeight: '44px', padding: '8px', borderRadius: '4px', border: '1px solid #BDBDBD' }}
+                                    style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', outline: 'none' }}
                                 />
                             </div>
                             <div>
@@ -1018,13 +1460,14 @@ export default function FinancePortal() {
                                     style={{
                                         width: '100%',
                                         minHeight: '44px',
-                                        backgroundColor: '#1B5E20',
+                                        background: 'linear-gradient(135deg, #1E5C3A, #2D8A58)',
                                         color: '#FFFFFF',
                                         fontWeight: 800,
-                                        fontSize: '0.8125rem',
+                                        fontSize: '0.85rem',
                                         border: 'none',
-                                        borderRadius: '4px',
+                                        borderRadius: '8px',
                                         cursor: 'pointer',
+                                        boxShadow: '0 4px 16px rgba(30,92,58,0.35)',
                                     }}
                                 >
                                     {submittingExpense ? 'Saving...' : 'Record Voucher'}
@@ -1034,34 +1477,34 @@ export default function FinancePortal() {
                     </div>
 
                     <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                             <thead>
-                                <tr style={{ backgroundColor: '#F5F5F5', borderBottom: '2px solid #E0E0E0', textAlign: 'left' }}>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Date & Voucher</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Paid To</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Category</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Mode</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'right' }}>Amount (₹)</th>
+                                <tr style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', borderBottom: '1.5px solid rgba(212, 175, 55, 0.2)', textAlign: 'left' }}>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Date & Voucher</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Paid To</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Category</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Mode</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Amount (₹)</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {expenses.map((exp, idx) => (
-                                    <tr key={exp.id || idx} style={{ borderBottom: '1px solid #E0E0E0', backgroundColor: idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA' }}>
-                                        <td style={{ padding: '12px 14px' }}>
-                                            <div style={{ fontWeight: 800, color: '#1B5E20' }}>{exp.voucher_no}</div>
-                                            <div style={{ fontSize: '0.6875rem', color: '#616161' }}>{exp.date}</div>
+                                    <tr key={exp.id || idx} style={{ borderBottom: '1px solid rgba(212, 175, 55, 0.1)', backgroundColor: idx % 2 === 0 ? 'rgba(255, 251, 243, 0.015)' : 'rgba(255, 251, 243, 0.035)' }}>
+                                        <td style={{ padding: '16px 18px' }}>
+                                            <div style={{ fontWeight: 800, color: '#D4AF37' }}>{exp.voucher_no}</div>
+                                            <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>{exp.date}</div>
                                         </td>
-                                        <td style={{ padding: '12px 14px', fontWeight: 700, color: '#212121' }}>
+                                        <td style={{ padding: '16px 18px', fontWeight: 700, color: '#FFFBF3' }}>
                                             {exp.paid_to}
-                                            {exp.notes && <div style={{ fontSize: '0.6875rem', color: '#616161', fontWeight: 400 }}>{exp.notes}</div>}
+                                            {exp.notes && <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)', fontWeight: 400 }}>{exp.notes}</div>}
                                         </td>
-                                        <td style={{ padding: '12px 14px', color: '#424242' }}>{exp.category}</td>
-                                        <td style={{ padding: '12px 14px' }}>
-                                            <span style={{ fontSize: '0.6875rem', fontWeight: 700, padding: '2px 6px', backgroundColor: '#EDE7F6', color: '#512DA8', borderRadius: '4px' }}>
+                                        <td style={{ padding: '16px 18px', color: 'rgba(212, 175, 55, 0.85)' }}>{exp.category}</td>
+                                        <td style={{ padding: '16px 18px' }}>
+                                            <span style={{ fontSize: '0.75rem', fontWeight: 800, padding: '3px 8px', backgroundColor: 'rgba(212, 175, 55, 0.12)', color: '#F5E090', borderRadius: '6px', border: '1px solid rgba(212,175,55,0.25)' }}>
                                                 {exp.payment_mode}
                                             </span>
                                         </td>
-                                        <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#C62828', fontSize: '0.9375rem' }}>
+                                        <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: '#F87171', fontSize: '1.05rem', fontVariantNumeric: 'tabular-nums' }}>
                                             {formatIndianCurrency(exp.amount)}
                                         </td>
                                     </tr>
@@ -1076,79 +1519,85 @@ export default function FinancePortal() {
             {activeTab === 'unpaid' && (
                 <div
                     style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: 'none',
-                        borderRadius: '0 0 8px 8px',
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '0 0 20px 20px',
                         overflow: 'hidden',
-                        boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
                     }}
                 >
-                    <div style={{ padding: '14px 18px', backgroundColor: '#F9F9FB', borderBottom: '1px solid #E0E0E0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                            <h3 style={{ margin: 0, fontSize: '0.9375rem', fontWeight: 800, color: '#1B5E20' }}>
-                                Outstanding Pledge Recovery Ledger
-                            </h3>
-                            <span style={{ fontSize: '0.75rem', color: '#616161' }}>
-                                Trigger official WhatsApp notifications to donors with neighborhood collector visit schedules
-                            </span>
-                        </div>
+                    <div style={{ padding: '16px 24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)' }}>
+                        <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.15rem', fontWeight: 800, color: '#FFFBF3' }}>
+                            Outstanding Pledge Recovery Ledger
+                        </h3>
+                        <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
+                            Trigger official WhatsApp notifications to donors with neighborhood collector visit schedules
+                        </span>
                     </div>
 
                     <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                             <thead>
-                                <tr style={{ backgroundColor: '#F5F5F5', borderBottom: '2px solid #E0E0E0', textAlign: 'left' }}>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Donor Name</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Locality / Zone</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'right' }}>Promised</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'right' }}>Outstanding</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121' }}>Status</th>
-                                    <th style={{ padding: '10px 14px', fontWeight: 800, color: '#212121', textAlign: 'center' }}>WhatsApp Engine</th>
+                                <tr style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', borderBottom: '1.5px solid rgba(212, 175, 55, 0.2)', textAlign: 'left' }}>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Donor Name</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Locality / Zone</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Promised</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Outstanding</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Status</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'center', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>WhatsApp Engine</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {SAMPLE_UNPAID_ACCOUNTS.map((acc, idx) => (
-                                    <tr key={acc.id} style={{ borderBottom: '1px solid #E0E0E0', backgroundColor: idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA' }}>
-                                        <td style={{ padding: '12px 14px' }}>
-                                            <div style={{ fontWeight: 800, color: '#212121' }}>{acc.donor_name}</div>
-                                            <div style={{ fontSize: '0.6875rem', color: '#616161' }}>{acc.phone}</div>
-                                        </td>
-                                        <td style={{ padding: '12px 14px', color: '#424242' }}>
-                                            {acc.zone}
-                                        </td>
-                                        <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 700 }}>
-                                            {formatIndianCurrency(acc.promised_amount)}
-                                        </td>
-                                        <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: '#C62828' }}>
-                                            {formatIndianCurrency(acc.pending_amount)}
-                                        </td>
-                                        <td style={{ padding: '12px 14px' }}>
-                                            <span
-                                                style={{
-                                                    display: 'inline-block',
-                                                    padding: '2px 8px',
-                                                    borderRadius: '4px',
-                                                    fontSize: '0.6875rem',
-                                                    fontWeight: 800,
-                                                    backgroundColor: acc.status === 'PARTIAL' ? '#FFF9C4' : '#FFEBEE',
-                                                    color: acc.status === 'PARTIAL' ? '#F9A825' : '#C62828',
-                                                    border: `1px solid ${acc.status === 'PARTIAL' ? '#F9A825' : '#C62828'}`,
-                                                }}
-                                            >
-                                                {acc.status}
-                                            </span>
-                                        </td>
-                                        <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                                            <ReminderTrigger
-                                                donorName={acc.donor_name}
-                                                balanceAmount={acc.pending_amount}
-                                                mobile={acc.phone}
-                                                compact={false}
-                                            />
+                                {unpaidAccounts.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="6" style={{ padding: '48px 18px', textAlign: 'center', color: 'rgba(212, 175, 55, 0.5)' }}>
+                                            No outstanding pledges logged. All donor commitments are fulfilled.
                                         </td>
                                     </tr>
-                                ))}
+                                ) : (
+                                    unpaidAccounts.map((acc, idx) => (
+                                        <tr key={acc.id || idx} style={{ borderBottom: '1px solid rgba(212, 175, 55, 0.1)', backgroundColor: idx % 2 === 0 ? 'rgba(255, 251, 243, 0.015)' : 'rgba(255, 251, 243, 0.035)' }}>
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <div style={{ fontWeight: 800, color: '#FFFBF3' }}>{acc.donor_name}</div>
+                                                <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>{acc.phone || 'No phone'}</div>
+                                            </td>
+                                            <td style={{ padding: '16px 18px', color: 'rgba(212, 175, 55, 0.85)' }}>
+                                                {acc.zone || 'Field Ward'}
+                                            </td>
+                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 700, color: '#FFFBF3', fontVariantNumeric: 'tabular-nums' }}>
+                                                {formatIndianCurrency(acc.promised_amount)}
+                                            </td>
+                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: '#F87171', fontVariantNumeric: 'tabular-nums' }}>
+                                                {formatIndianCurrency(acc.pending_amount)}
+                                            </td>
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <span
+                                                    style={{
+                                                        display: 'inline-block',
+                                                        padding: '3px 8px',
+                                                        borderRadius: '6px',
+                                                        fontSize: '0.75rem',
+                                                        fontWeight: 800,
+                                                        backgroundColor: acc.status === 'PARTIAL' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                                                        color: acc.status === 'PARTIAL' ? '#F59E0B' : '#F87171',
+                                                        border: `1px solid ${acc.status === 'PARTIAL' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
+                                                    }}
+                                                >
+                                                    {acc.status}
+                                                </span>
+                                            </td>
+                                            <td style={{ padding: '16px 18px', textAlign: 'center' }}>
+                                                <ReminderTrigger
+                                                    donorName={acc.donor_name}
+                                                    balanceAmount={acc.pending_amount}
+                                                    mobile={acc.phone}
+                                                    compact={false}
+                                                />
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>
@@ -1159,61 +1608,62 @@ export default function FinancePortal() {
             {activeTab === 'anomalies' && (
                 <div
                     style={{
-                        backgroundColor: '#FFFFFF',
-                        border: '1px solid #E0E0E0',
-                        borderTop: 'none',
-                        borderRadius: '0 0 8px 8px',
+                        position: 'relative',
+                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                        borderRadius: '0 0 20px 20px',
                         overflow: 'hidden',
-                        boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
                     }}
                 >
-                    <div style={{ padding: '14px 18px', backgroundColor: '#F9F9FB', borderBottom: '1px solid #E0E0E0' }}>
-                        <h3 style={{ margin: 0, fontSize: '0.9375rem', fontWeight: 800, color: '#1B5E20' }}>
+                    <div style={{ padding: '16px 24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)' }}>
+                        <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.15rem', fontWeight: 800, color: '#FFFBF3' }}>
                             Discrepancy Review Queue
                         </h3>
-                        <span style={{ fontSize: '0.75rem', color: '#616161' }}>
-                            Items flagged for secretary/cashier review due to cash count variance
+                        <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
+                            Items flagged for committee review due to cash count variance
                         </span>
                     </div>
 
-                    <div style={{ padding: '16px' }}>
+                    <div style={{ padding: '24px' }}>
                         {anomalies.length === 0 ? (
-                            <div style={{ padding: '24px', textAlign: 'center', color: '#2E7D32', fontSize: '0.875rem', fontWeight: 700 }}>
-                                ✓ No open cash discrepancies detected. All current handover balances match verified totals.
+                            <div style={{ padding: '36px', textAlign: 'center', color: '#34D399', fontSize: '0.95rem', fontWeight: 700, backgroundColor: 'rgba(45, 138, 88, 0.1)', borderRadius: '14px', border: '1px solid rgba(45, 138, 88, 0.25)' }}>
+                                ✓ All cash handovers are in perfect balance. No open discrepancies in the treasury vault.
                             </div>
                         ) : (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                                 {anomalies.map((a, i) => (
                                     <div
                                         key={a.id || i}
                                         style={{
-                                            border: '1px solid #E0E0E0',
-                                            borderLeft: `5px solid ${a.severity_level === 'CRITICAL' ? '#C62828' : '#F9A825'}`,
-                                            padding: '12px 16px',
-                                            borderRadius: '4px',
-                                            backgroundColor: '#FAFAFA',
+                                            border: '1px solid rgba(212, 175, 55, 0.2)',
+                                            borderLeft: `5px solid ${a.severity_level === 'CRITICAL' ? '#F87171' : '#F59E0B'}`,
+                                            padding: '16px 20px',
+                                            borderRadius: '12px',
+                                            backgroundColor: 'rgba(255, 251, 243, 0.03)',
                                             display: 'flex',
                                             justifyContent: 'space-between',
                                             alignItems: 'center',
                                         }}
                                     >
                                         <div>
-                                            <div style={{ fontWeight: 800, fontSize: '0.875rem', color: '#212121' }}>
+                                            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#FFFBF3' }}>
                                                 {a.reason_code?.replace(/_/g, ' ')}
                                             </div>
-                                            <div style={{ fontSize: '0.75rem', color: '#616161' }}>
+                                            <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
                                                 Record: {a.target_record_id} • {new Date(a.created_at || Date.now()).toLocaleString()}
                                             </div>
-                                            {a.notes && <div style={{ fontSize: '0.75rem', color: '#424242', marginTop: '2px' }}>{a.notes}</div>}
+                                            {a.notes && <div style={{ fontSize: '0.8rem', color: 'rgba(212, 175, 55, 0.85)', marginTop: '4px' }}>{a.notes}</div>}
                                         </div>
                                         <span
                                             style={{
-                                                padding: '3px 8px',
-                                                borderRadius: '4px',
-                                                fontSize: '0.6875rem',
+                                                padding: '4px 10px',
+                                                borderRadius: '6px',
+                                                fontSize: '0.75rem',
                                                 fontWeight: 800,
-                                                backgroundColor: a.review_status === 'RESOLVED_VALID' ? '#E8F5E9' : '#FFF9C4',
-                                                color: a.review_status === 'RESOLVED_VALID' ? '#2E7D32' : '#E65100',
+                                                backgroundColor: a.review_status === 'RESOLVED_VALID' ? 'rgba(45, 138, 88, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                                                color: a.review_status === 'RESOLVED_VALID' ? '#34D399' : '#F59E0B',
+                                                border: `1px solid ${a.review_status === 'RESOLVED_VALID' ? 'rgba(45, 138, 88, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
                                             }}
                                         >
                                             {a.review_status === 'RESOLVED_VALID' ? 'RESOLVED' : 'REQUIRES REVIEW'}

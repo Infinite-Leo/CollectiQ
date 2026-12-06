@@ -292,11 +292,11 @@ function DestinationScreen({ role, onBack }) {
         </div>
 
         {/* Dashboard mini-preview */}
-        <div style={{ background: "#FFFBF3", borderRadius: 20, padding: 24, marginBottom: 32, textAlign: "left", boxShadow: "0 24px 60px rgba(0,0,0,0.5)" }}>
+        <div style={{ background: "rgba(22, 10, 4, 0.95)", borderRadius: 20, padding: 24, marginBottom: 32, textAlign: "left", boxShadow: "0 24px 60px rgba(0,0,0,0.5)", border: "1px solid rgba(212,175,55,0.22)" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 16 }}>
-            {[["Total Collected", "₹7,58,300", "#C97B2A"], ["Today", "₹36,200", "#1E5C3A"], ["Pending", "₹48,500", "#8B1A1A"]].map(([l, v, c]) => (
-              <div key={l} style={{ background: "#FDF8EE", borderRadius: 12, padding: "12px 14px", border: `1px solid ${c}18` }}>
-                <div style={{ fontSize: 10, color: "#7A5A3A", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>{l}</div>
+            {[["Total Collected", "₹7,58,300", "#C97B2A"], ["Today", "₹36,200", "#2D8A58"], ["Pending", "₹48,500", "#E85C5C"]].map(([l, v, c]) => (
+              <div key={l} style={{ background: "rgba(255,255,255,0.04)", borderRadius: 12, padding: "12px 14px", border: `1px solid ${c}28` }}>
+                <div style={{ fontSize: 10, color: "rgba(212,175,55,0.45)", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>{l}</div>
                 <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, fontWeight: 800, color: c }}>{v}</div>
               </div>
             ))}

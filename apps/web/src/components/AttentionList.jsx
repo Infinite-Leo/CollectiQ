@@ -13,36 +13,36 @@ export default function AttentionList({
         {
             id: 'pending',
             severity: 'critical',
-            badgeColor: '#B91C1C',
-            bg: 'rgba(185, 28, 28, 0.08)',
-            border: 'rgba(185, 28, 28, 0.25)',
+            badgeColor: '#C0392B',
+            bg: 'linear-gradient(135deg, rgba(139, 26, 26, 0.18) 0%, rgba(26, 10, 4, 0.6) 100%)',
+            border: 'rgba(232, 92, 92, 0.3)',
             icon: AlertCircle,
             title: `${pendingCount} Pending Collections`,
-            description: `₹${pendingAmount.toLocaleString('en-IN')} is currently unpaid or partially pledged across active households.`,
+            description: `₹${pendingAmount.toLocaleString('en-IN')} remains pending across active households — schedule visits or send polite WhatsApp notices.`,
             actionLabel: 'Review Pending',
             link: '/donations?status=PENDING',
         },
         {
             id: 'handover',
             severity: 'warning',
-            badgeColor: '#D97706',
-            bg: 'rgba(217, 119, 6, 0.08)',
-            border: 'rgba(217, 119, 6, 0.25)',
+            badgeColor: '#C97B2A',
+            bg: 'linear-gradient(135deg, rgba(201, 123, 42, 0.16) 0%, rgba(26, 10, 4, 0.6) 100%)',
+            border: 'rgba(212, 175, 55, 0.3)',
             icon: Clock,
             title: `${unreconciledHandovers} Cash Handovers Awaiting Verification`,
-            description: 'Collectors have submitted physical cash requiring cashier count & verification in the digital ledger.',
-            actionLabel: 'Reconcile Cash',
+            description: 'Field collectors have returned physical collection envelopes. Cashier verification & vault deposit required.',
+            actionLabel: 'Open Cashier Desk',
             link: '/finance',
         },
         {
             id: 'progress',
             severity: 'success',
-            badgeColor: '#059669',
-            bg: 'rgba(5, 150, 105, 0.08)',
-            border: 'rgba(5, 150, 105, 0.25)',
+            badgeColor: '#1E5C3A',
+            bg: 'linear-gradient(135deg, rgba(30, 92, 58, 0.16) 0%, rgba(26, 10, 4, 0.6) 100%)',
+            border: 'rgba(45, 138, 88, 0.3)',
             icon: CheckCircle2,
             title: `${campaignName} is ${campaignProgressPercent}% Complete`,
-            description: 'Collections are progressing steadily toward the total community festival target.',
+            description: 'Collection trajectory is healthy. Review ward breakdown, collector honor roll, and audited reports.',
             actionLabel: 'View Summary',
             link: '/reports',
         },
@@ -51,21 +51,54 @@ export default function AttentionList({
     return (
         <div
             style={{
-                backgroundColor: 'var(--bg-surface, #1E1B18)',
-                border: '1px solid var(--border-default, rgba(255,255,255,0.08))',
-                borderRadius: '16px',
-                padding: '24px',
+                position: 'relative',
+                backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                backdropFilter: 'blur(12px)',
+                border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                borderRadius: '20px',
+                padding: '24px 28px',
                 marginBottom: '28px',
+                boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                overflow: 'hidden',
+                fontFamily: "'Sora', sans-serif",
             }}
         >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
+            {/* Top decorative hairline gold glow */}
+            <div
+                style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: '15%',
+                    right: '15%',
+                    height: '2px',
+                    background: 'linear-gradient(90deg, transparent, rgba(212,175,55,0.6), transparent)',
+                }}
+            />
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px', flexWrap: 'wrap', gap: '8px' }}>
                 <div>
-                    <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-primary, #FDFBF7)' }}>
-                        What Needs Attention Today?
-                    </h3>
-                    <p style={{ margin: '4px 0 0', fontSize: '0.875rem', color: 'var(--text-muted, #9CA3AF)' }}>
-                        Key operational items requiring your immediate review or decision
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '14px' }}>⚡</span>
+                        <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.35rem', fontWeight: 800, color: '#FFFBF3', letterSpacing: '-0.01em' }}>
+                            What Needs Attention Today?
+                        </h3>
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.825rem', color: 'rgba(212, 175, 55, 0.55)' }}>
+                        Key operational items requiring immediate committee review or cashier action
                     </p>
+                </div>
+                <div style={{
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    color: '#D4AF37',
+                    backgroundColor: 'rgba(212, 175, 55, 0.1)',
+                    border: '1px solid rgba(212, 175, 55, 0.25)',
+                    padding: '4px 12px',
+                    borderRadius: '20px',
+                    letterSpacing: '0.04em',
+                    textTransform: 'uppercase',
+                }}>
+                    Live Operations Log
                 </div>
             </div>
 
@@ -81,17 +114,18 @@ export default function AttentionList({
                                 justifyContent: 'space-between',
                                 gap: '16px',
                                 padding: '16px 20px',
-                                borderRadius: '12px',
-                                backgroundColor: item.bg,
+                                borderRadius: '14px',
+                                background: item.bg,
                                 border: `1px solid ${item.border}`,
                                 flexWrap: 'wrap',
+                                transition: 'transform 0.2s ease, border-color 0.2s ease',
                             }}
                         >
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', flex: 1, minWidth: '260px' }}>
                                 <div
                                     style={{
-                                        width: '36px',
-                                        height: '36px',
+                                        width: '38px',
+                                        height: '38px',
                                         borderRadius: '10px',
                                         backgroundColor: item.badgeColor,
                                         display: 'flex',
@@ -100,15 +134,16 @@ export default function AttentionList({
                                         color: '#FFFFFF',
                                         flexShrink: 0,
                                         marginTop: '2px',
+                                        boxShadow: `0 4px 12px ${item.badgeColor}40`,
                                     }}
                                 >
                                     <Icon size={20} />
                                 </div>
                                 <div>
-                                    <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary, #FDFBF7)', marginBottom: '3px' }}>
+                                    <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#FFFBF3', marginBottom: '3px' }}>
                                         {item.title}
                                     </div>
-                                    <div style={{ fontSize: '0.875rem', color: 'var(--text-muted, #D1D5DB)', lineHeight: 1.4 }}>
+                                    <div style={{ fontSize: '0.825rem', color: 'rgba(212, 175, 55, 0.7)', lineHeight: 1.45 }}>
                                         {item.description}
                                     </div>
                                 </div>
@@ -120,23 +155,32 @@ export default function AttentionList({
                                     style={{
                                         display: 'inline-flex',
                                         alignItems: 'center',
-                                        gap: '6px',
-                                        minHeight: '44px',
-                                        padding: '0 20px',
+                                        gap: '8px',
+                                        minHeight: '40px',
+                                        padding: '0 18px',
                                         borderRadius: '10px',
-                                        backgroundColor: 'rgba(255,255,255,0.08)',
-                                        border: '1px solid rgba(255,255,255,0.15)',
-                                        color: 'var(--text-primary, #FFFFFF)',
-                                        fontSize: '0.925rem',
-                                        fontWeight: 600,
+                                        backgroundColor: 'rgba(212, 175, 55, 0.12)',
+                                        border: '1px solid rgba(212, 175, 55, 0.35)',
+                                        color: '#F5E090',
+                                        fontSize: '0.85rem',
+                                        fontWeight: 700,
                                         textDecoration: 'none',
                                         cursor: 'pointer',
                                         whiteSpace: 'nowrap',
-                                        transition: 'background-color 0.2s',
+                                        boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
+                                        transition: 'all 0.2s ease',
+                                    }}
+                                    onMouseEnter={(e) => {
+                                        e.currentTarget.style.backgroundColor = 'rgba(212, 175, 55, 0.22)';
+                                        e.currentTarget.style.transform = 'translateX(2px)';
+                                    }}
+                                    onMouseLeave={(e) => {
+                                        e.currentTarget.style.backgroundColor = 'rgba(212, 175, 55, 0.12)';
+                                        e.currentTarget.style.transform = 'translateX(0)';
                                     }}
                                 >
                                     {item.actionLabel}
-                                    <ArrowRight size={16} />
+                                    <ArrowRight size={15} />
                                 </Link>
                             </div>
                         </div>
@@ -146,3 +190,4 @@ export default function AttentionList({
         </div>
     );
 }
+

@@ -3,29 +3,13 @@ import { createContext, useContext, useEffect, useState } from 'react';
 const ThemeContext = createContext();
 
 export function ThemeProvider({ children }) {
-    const [theme, setTheme] = useState(() => {
-        return localStorage.getItem('theme') || 'auto';
-    });
+    // CollectiQ uses a dark festive theme by default — always dark
+    const [theme, setTheme] = useState('dark');
 
     useEffect(() => {
-        const applyTheme = (t) => {
-            const root = document.documentElement;
-            if (t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                root.classList.add('dark');
-            } else {
-                root.classList.remove('dark');
-            }
-        };
-
-        applyTheme(theme);
-        localStorage.setItem('theme', theme);
-        
-        if (theme === 'auto') {
-            const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-            const handleChange = () => applyTheme('auto');
-            mediaQuery.addEventListener('change', handleChange);
-            return () => mediaQuery.removeEventListener('change', handleChange);
-        }
+        // Always apply dark — the entire app uses the dark festive palette
+        document.documentElement.classList.add('dark');
+        localStorage.setItem('theme', 'dark');
     }, [theme]);
 
     return (

@@ -585,6 +585,12 @@ export default function DonorProfile() {
                 isOpen={isReceiptOpen}
                 onClose={() => setIsReceiptOpen(false)}
                 receipt={receiptData}
+                receiptNumber={receiptData?.receipt_number}
+                donorName={receiptData?.donor_name || donor?.full_name}
+                donorPhone={receiptData?.donor_phone || donor?.phone}
+                amount={receiptData?.amount}
+                paymentMode={receiptData?.payment_mode}
+                paymentStatus={receiptData?.payment_status}
             />
         </div>
     );

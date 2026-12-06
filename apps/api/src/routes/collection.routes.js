@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../config/supabase.js';
 import { roleGuard } from '../middleware/auth.js';
 import { clusterTerritories } from '../services/clusteringService.js';
 import { predictExpectedDonation } from '../services/predictionService.js';
+import { recordCashHandoverFromCollection, recordLiveCollection, recordUnpaidPledge } from './finance.routes.js';
 
 const router = Router();
 
@@ -179,7 +180,11 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
             campaign_id,
             donor_id,
             notes = '',
+            donor_phone: rawDonorPhone,
+            phone: rawPhone,
         } = req.body;
+
+        const donor_phone = rawDonorPhone || rawPhone || '';
 
         const clubId = req.clubId;
         const collectorId = req.appUserId || req.user?.id;
@@ -204,7 +209,7 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
             // Find existing donor by name in club
             const { data: existingDonor } = await supabaseAdmin
                 .from('donors')
-                .select('id')
+                .select('id, phone')
                 .eq('club_id', clubId)
                 .ilike('full_name', donor_name)
                 .limit(1)
@@ -212,13 +217,19 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
 
             if (existingDonor) {
                 finalDonorId = existingDonor.id;
+                if (donor_phone && !existingDonor.phone) {
+                    await supabaseAdmin
+                        .from('donors')
+                        .update({ phone: donor_phone })
+                        .eq('id', existingDonor.id);
+                }
             } else {
                 const { data: newDonor, error: donorErr } = await supabaseAdmin
                     .from('donors')
                     .insert({
                         club_id: clubId,
                         full_name: donor_name || 'Anonymous Donor',
-                        phone: null,
+                        phone: donor_phone || null,
                     })
                     .select('id')
                     .single();
@@ -265,9 +276,10 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
 
         // If paid or partial, record into donations table for backwards compatibility
         let donationRecord = null;
+        const receiptNumber = `REC-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+
         if ((payment_status === 'PAID' || payment_status === 'PARTIAL') && Number(amount) > 0) {
             try {
-                const receiptNumber = `REC-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
                 const { data: don } = await supabaseAdmin
                     .from('donations')
                     .insert({
@@ -290,11 +302,62 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
             }
         }
 
+        const collectorName = req.appUser?.full_name || req.user?.email?.split('@')[0] || 'Field Collector';
+
+        // 1. Immediately reflect into live Cashier Collections Register
+        recordLiveCollection({
+            id: donationRecord?.id || ledgerData?.id || 'col-' + Date.now(),
+            receipt_number: donationRecord?.receipt_number || receiptNumber,
+            donor_name: donor_name || 'Anonymous Donor',
+            phone: donor_phone || '',
+            collector_id: collectorId,
+            collector_name: collectorName,
+            amount: Number(amount) || 0,
+            promised_amount: Number(promised_amount) || Number(amount) || 0,
+            payment_mode: payment_mode || 'CASH',
+            payment_status: payment_status || 'PAID',
+            physical_address_raw: physical_address_raw || '',
+            notes: notes || '',
+            created_at: new Date().toISOString(),
+        });
+
+        // 2. If Cash collection with amount > 0 and status is PAID or PARTIAL, automatically register / update cash handover batch in Cashier desk
+        if ((payment_mode === 'CASH' || !payment_mode) && (payment_status === 'PAID' || payment_status === 'PARTIAL') && Number(amount) > 0) {
+            await recordCashHandoverFromCollection({
+                club_id: clubId,
+                collector_id: collectorId,
+                collector_name: collectorName,
+                amount: Number(amount),
+                notes: `Receipt ${receiptNumber}: ₹${amount} (${donor_name})`,
+                zone: physical_address_raw || 'Field Ward',
+            });
+        }
+
+        // 3. If status is PENDING or PARTIAL, register in Cashier Unpaid Pledges tracker
+        if (payment_status === 'PENDING' || payment_status === 'PARTIAL') {
+            const promised = Number(promised_amount) || Number(amount) || 0;
+            const collected = payment_status === 'PENDING' ? 0 : Number(amount) || 0;
+            const pending = Math.max(0, promised - collected);
+            recordUnpaidPledge({
+                id: 'pledge-' + Date.now(),
+                donor_name: donor_name || 'Anonymous Donor',
+                phone: donor_phone || '',
+                promised_amount: promised,
+                collected_amount: collected,
+                pending_amount: pending,
+                zone: physical_address_raw || 'Field Ward',
+                status: payment_status,
+                last_reminder: 'Just now',
+                notes: notes || 'Recorded via Collector Canvas',
+            });
+        }
+
         res.status(201).json({
             success: true,
             ledger: ledgerData || { ...ledgerRecord, id: 'simulated-' + Date.now() },
             donation: donationRecord,
-            message: `Collection of ₹${amount} for ${donor_name} confirmed successfully.`,
+            receipt_number: donationRecord?.receipt_number || receiptNumber,
+            message: `Collection of ₹${amount} for ${donor_name} confirmed successfully. Cashier ledger updated.`,
         });
     } catch (err) {
         next(err);

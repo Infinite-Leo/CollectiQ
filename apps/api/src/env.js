@@ -1,6 +1,14 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import dns from 'dns';
+
+// Ensure Node prioritizes IPv4 DNS queries on Windows to avoid ENOTFOUND with Supabase
+try {
+    dns.setDefaultResultOrder('ipv4first');
+} catch {
+    // Unsupported Node version fallback
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

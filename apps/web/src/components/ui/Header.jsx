@@ -54,15 +54,21 @@ export default function Header() {
                     Durga Puja 2026 — Active
                 </div>
                 <div style={{
-                    padding: '3px 8px',
+                    padding: '3px 10px',
                     borderRadius: '6px',
                     fontSize: '0.6875rem',
                     fontWeight: 800,
-                    backgroundColor: displayRole === 'collector' ? '#EDE9FE' : (displayRole === 'cashier' ? '#D1FAE5' : '#FEF3C7'),
-                    color: displayRole === 'collector' ? '#6D28D9' : (displayRole === 'cashier' ? '#047857' : '#B45309'),
-                    border: `1px solid ${displayRole === 'collector' ? '#C4B5FD' : (displayRole === 'cashier' ? '#6EE7B7' : '#FCD34D')}`,
+                    backgroundColor: displayRole === 'collector'
+                        ? 'rgba(139, 92, 246, 0.15)'
+                        : displayRole === 'cashier'
+                            ? 'rgba(16, 185, 129, 0.12)'
+                            : 'rgba(212, 175, 55, 0.14)',
+                    color: displayRole === 'collector' ? '#A78BFA'
+                        : displayRole === 'cashier' ? '#34D399'
+                        : '#E8C85A',
+                    border: `1px solid ${displayRole === 'collector' ? 'rgba(139,92,246,0.35)' : displayRole === 'cashier' ? 'rgba(16,185,129,0.3)' : 'rgba(212,175,55,0.3)'}`,
                     textTransform: 'uppercase',
-                    letterSpacing: '0.4px',
+                    letterSpacing: '0.5px',
                 }}>
                     {displayRole} Workspace
                 </div>
