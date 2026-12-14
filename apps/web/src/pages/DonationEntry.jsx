@@ -14,6 +14,7 @@ import {
     Plus,
     CheckCircle2
 } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAppData } from '../context/AppDataContext';
 import { useAuth } from '../context/AuthContext';
@@ -28,19 +29,23 @@ export default function DonationEntry() {
     const navigate = useNavigate();
     const { addDonation, addDonor } = useAppData();
     const { user } = useAuth();
+    const { t, activeFestival } = useI18n();
 
     const [step, setStep] = useState(1);
     const [donorName, setDonorName] = useState('');
     const [donorPhone, setDonorPhone] = useState('');
     const [donorId, setDonorId] = useState(null);
     const [amount, setAmount] = useState('1000');
+    const [promisedAmount, setPromisedAmount] = useState('');
     const [paymentMode, setPaymentMode] = useState('CASH');
     const [paymentStatus, setPaymentStatus] = useState('PAID');
+    const [dueDate, setDueDate] = useState('');
     const [notes, setNotes] = useState('');
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState(null);
     const [savedReceipt, setSavedReceipt] = useState(null);
+    const [autoWaReceipt, setAutoWaReceipt] = useState(null);
     const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
 
     // Duplicate detection modal state
@@ -109,14 +114,18 @@ export default function DonationEntry() {
             const result = await addDonation({
                 donor: donorName.trim(),
                 donor_id: activeDonorId,
+                phone: donorPhone.trim(),
                 amount: amount,
+                promised_amount: paymentStatus === 'PARTIAL' && promisedAmount ? promisedAmount : amount,
                 mode: paymentMode.toLowerCase(),
                 status: paymentStatus.toLowerCase(),
+                due_date: (paymentStatus === 'PENDING' || paymentStatus === 'PARTIAL') && dueDate ? dueDate : null,
                 notes: notes,
             });
 
             const recNum = result?.receipt_number || result?.receipt || `DP26-${Math.floor(100000 + Math.random() * 900000)}`;
             setSavedReceipt(recNum);
+            setAutoWaReceipt(result?.whatsapp_receipt || null);
             setStep(6); // Success Step!
         } catch (err) {
             console.error('Failed to save collection:', err);
@@ -132,10 +141,13 @@ export default function DonationEntry() {
         setDonorPhone('');
         setDonorId(null);
         setAmount('1000');
+        setPromisedAmount('');
         setPaymentMode('CASH');
         setPaymentStatus('PAID');
+        setDueDate('');
         setNotes('');
         setSavedReceipt(null);
+        setAutoWaReceipt(null);
         setErrorMsg(null);
     };
 
@@ -183,10 +195,10 @@ export default function DonationEntry() {
                 </button>
                 <div>
                     <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary, #FDFBF7)' }}>
-                        Record Collection
+                        {t('record_collection')}
                     </h1>
                     <span style={{ fontSize: '0.85rem', color: 'var(--text-muted, #9CA3AF)' }}>
-                        Step {Math.min(step, 5)} of 5 • Durga Puja 2026 Register
+                        Step {Math.min(step, 5)} of 5 • {activeFestival} Register
                     </span>
                 </div>
             </div>
@@ -550,6 +562,36 @@ export default function DonationEntry() {
                         ))}
                     </div>
 
+                    {(paymentStatus === 'PENDING' || paymentStatus === 'PARTIAL') && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '24px', padding: '16px', borderRadius: '12px', backgroundColor: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+                            {paymentStatus === 'PARTIAL' && (
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#FDE68A', marginBottom: '6px' }}>
+                                        Total Promised Pledge (₹)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        value={promisedAmount}
+                                        onChange={(e) => setPromisedAmount(e.target.value)}
+                                        placeholder={`e.g. ${Number(amount || 1000) * 2} (Total including balance due)`}
+                                        style={{ width: '100%', minHeight: '44px', backgroundColor: 'rgba(0,0,0,0.35)', border: '1px solid rgba(212,175,55,0.3)', borderRadius: '8px', padding: '0 12px', color: '#FFFFFF', fontSize: '0.95rem' }}
+                                    />
+                                </div>
+                            )}
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#FDE68A', marginBottom: '6px' }}>
+                                    Expected / Promised Payment Date *
+                                </label>
+                                <input
+                                    type="date"
+                                    value={dueDate}
+                                    onChange={(e) => setDueDate(e.target.value)}
+                                    style={{ width: '100%', minHeight: '44px', backgroundColor: 'rgba(0,0,0,0.35)', border: '1px solid rgba(212,175,55,0.3)', borderRadius: '8px', padding: '0 12px', color: '#FFFFFF', fontSize: '0.95rem' }}
+                                />
+                            </div>
+                        </div>
+                    )}
+
                     <button
                         type="button"
                         onClick={() => setStep(5)}
@@ -635,6 +677,13 @@ export default function DonationEntry() {
                                 {paymentStatus}
                             </span>
                         </div>
+
+                        {(paymentStatus === 'PENDING' || paymentStatus === 'PARTIAL') && dueDate && (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '8px' }}>
+                                <span style={{ color: 'var(--text-muted, #9CA3AF)' }}>Promised Due Date:</span>
+                                <span style={{ fontWeight: 700, color: '#FDE68A' }}>{dueDate}</span>
+                            </div>
+                        )}
                     </div>
 
                     <button
@@ -730,7 +779,7 @@ export default function DonationEntry() {
                             border: '1px solid rgba(255, 255, 255, 0.1)',
                             borderRadius: '12px',
                             padding: '16px',
-                            marginBottom: '28px',
+                            marginBottom: '16px',
                             fontSize: '0.95rem',
                         }}
                     >
@@ -739,6 +788,17 @@ export default function DonationEntry() {
                             {savedReceipt}
                         </strong>
                     </div>
+
+                    {autoWaReceipt && !autoWaReceipt.skipped && (
+                        <div style={{ marginBottom: '22px', padding: '12px 14px', borderRadius: '10px', backgroundColor: 'rgba(37, 211, 102, 0.12)', border: '1px solid rgba(37, 211, 102, 0.35)', fontSize: '0.84rem', color: '#86EFAC', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                            <span>✓ WhatsApp receipt auto-{autoWaReceipt.status === 'SENT' ? 'sent' : 'queued'} ({autoWaReceipt.delivery_mode})</span>
+                            {autoWaReceipt.wa_link && (
+                                <a href={autoWaReceipt.wa_link} target="_blank" rel="noreferrer" style={{ color: '#25D366', fontWeight: 800, textDecoration: 'none' }}>
+                                    Open in WhatsApp ↗
+                                </a>
+                            )}
+                        </div>
+                    )}
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
                         <div style={{ display: 'flex', gap: '12px' }}>

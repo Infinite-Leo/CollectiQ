@@ -2,7 +2,9 @@ import { Router } from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
 import { requireAppUser, roleGuard } from '../middleware/auth.js';
 import { PAYMENT_MODES, PAYMENT_STATUSES } from '../constants/paymentModes.js';
-import { recordCashHandoverFromCollection, recordLiveCollection, recordUnpaidPledge } from './finance.routes.js';
+import { recordCashHandoverFromCollection, recordLiveCollection, recordUnpaidPledge, settleUnpaidPledge } from './finance.routes.js';
+import { sendAutoReceiptWhatsApp } from '../services/whatsappService.js';
+import { getFallbackFestivalName } from './events.routes.js';
 
 const router = Router();
 
@@ -65,9 +67,16 @@ router.post('/', roleGuard(['president', 'secretary', 'collector']), requireAppU
     try {
         const {
             event_id, donor_id, zone_id, house_id,
-            amount, payment_mode, payment_status,
+            amount, promised_amount, payment_mode, payment_status, due_date, lang = 'en', event_name = null,
             idempotency_key, notes, collection_lat, collection_lng, device_id,
         } = req.body;
+
+        const normalizedStatus = (payment_status || PAYMENT_STATUSES.PAID).toLowerCase();
+        const dbStatus = normalizedStatus === 'pending' || normalizedStatus === 'due'
+            ? PAYMENT_STATUSES.DUE
+            : normalizedStatus === 'partial'
+                ? PAYMENT_STATUSES.DUE
+                : PAYMENT_STATUSES.PAID;
 
         // Ensure event_id exists
         let finalEventId = event_id;
@@ -87,8 +96,8 @@ router.post('/', roleGuard(['president', 'secretary', 'collector']), requireAppU
             finalEventId = activeEvent.id;
         }
 
-        // Insert donation
-        const data = await insertDonationWithRetry(supabaseAdmin, {
+        // Insert donation (gracefully handle pre-00010 DBs without due_date column)
+        const baseDonationPayload = {
             club_id: req.clubId,
             event_id: finalEventId,
             donor_id,
@@ -97,13 +106,26 @@ router.post('/', roleGuard(['president', 'secretary', 'collector']), requireAppU
             house_id: house_id || null,
             amount,
             payment_mode: payment_mode || PAYMENT_MODES.CASH,
-            payment_status: payment_status || PAYMENT_STATUSES.PAID,
+            payment_status: dbStatus,
             idempotency_key: idempotency_key || null,
             notes: notes || null,
             collection_lat: collection_lat || null,
             collection_lng: collection_lng || null,
             device_id: device_id || null,
-        });
+            ...(due_date ? { due_date } : {}),
+        };
+
+        let data;
+        try {
+            data = await insertDonationWithRetry(supabaseAdmin, baseDonationPayload);
+        } catch (insertErr) {
+            if (due_date) {
+                const { due_date: _ignoredDue, ...legacyPayload } = baseDonationPayload;
+                data = await insertDonationWithRetry(supabaseAdmin, legacyPayload);
+            } else {
+                throw insertErr;
+            }
+        }
 
         // Mark house as collected if applicable
         if (house_id) {
@@ -123,7 +145,7 @@ router.post('/', roleGuard(['president', 'secretary', 'collector']), requireAppU
             try {
                 const { data: dRow } = await supabaseAdmin.from('donors').select('full_name, phone').eq('id', donor_id).single();
                 if (dRow?.full_name) donorFullName = dRow.full_name;
-            } catch (ignore) {}
+            } catch (ignore) { }
         }
 
         // 1. Immediately reflect into Cashier Live Collections Register
@@ -135,9 +157,10 @@ router.post('/', roleGuard(['president', 'secretary', 'collector']), requireAppU
             collector_id: req.appUserId,
             collector_name: collectorName,
             amount: Number(amount) || 0,
-            promised_amount: Number(amount) || 0,
+            promised_amount: Number(promised_amount) || Number(amount) || 0,
             payment_mode: (payment_mode || 'CASH').toUpperCase(),
             payment_status: (payment_status || 'PAID').toUpperCase(),
+            due_date: due_date || null,
             notes: notes || '',
             zone: 'Ward Zone',
             created_at: data?.created_at || new Date().toISOString(),
@@ -158,23 +181,54 @@ router.post('/', roleGuard(['president', 'secretary', 'collector']), requireAppU
             });
         }
 
-        // 3. If PENDING or PARTIAL, register in Cashier Unpaid Pledges tracker
-        if (upperStatus === 'PENDING' || upperStatus === 'PARTIAL') {
+        // 3. If PENDING, DUE, or PARTIAL, register in Cashier Unpaid Pledges tracker; if PAID, stop reminders
+        if (upperStatus === 'PENDING' || upperStatus === 'DUE' || upperStatus === 'PARTIAL') {
+            const totalPromised = Number(promised_amount) || Number(amount) || 0;
+            const paidNow = upperStatus === 'PARTIAL' ? Number(amount) || 0 : 0;
             recordUnpaidPledge({
                 id: 'pledge-' + Date.now(),
                 donor_name: donorFullName,
                 phone: req.body.phone || '',
-                promised_amount: Number(amount) || 0,
-                collected_amount: upperStatus === 'PENDING' ? 0 : Number(amount) || 0,
-                pending_amount: upperStatus === 'PENDING' ? Number(amount) || 0 : 0,
+                promised_amount: totalPromised,
+                collected_amount: paidNow,
+                pending_amount: Math.max(0, totalPromised - paidNow),
+                due_date: due_date || null,
                 zone: 'Ward Zone',
-                status: upperStatus,
+                status: upperStatus === 'DUE' ? 'PENDING' : upperStatus,
                 last_reminder: 'Just now',
                 notes: notes || 'Direct donation entry',
             });
+        } else if (upperStatus === 'PAID') {
+            settleUnpaidPledge({ donor_name: donorFullName, phone: req.body.phone || '' });
+            if (donor_id) {
+                try {
+                    await supabaseAdmin
+                        .from('collection_ledgers')
+                        .update({ payment_status: 'PAID' })
+                        .eq('donor_id', donor_id)
+                        .neq('payment_status', 'PAID');
+                } catch {}
+            }
         }
 
-        res.status(201).json({ data, receipt_number: data.receipt_number });
+        // 4. Auto-send / queue WhatsApp digital receipt when donor donates
+        let whatsappReceipt = null;
+        if ((upperStatus === 'PAID' || upperStatus === 'PARTIAL') && Number(amount) > 0) {
+            whatsappReceipt = await sendAutoReceiptWhatsApp({
+                clubId: req.clubId,
+                userId: req.appUserId,
+                donor_name: donorFullName,
+                phone: req.body.phone || '',
+                amount: Number(amount),
+                receipt_number: data.receipt_number,
+                payment_mode: upperMode,
+                payment_status: upperStatus,
+                event_name: event_name || getFallbackFestivalName(),
+                lang,
+            }).catch(() => null);
+        }
+
+        res.status(201).json({ data, receipt_number: data.receipt_number, whatsapp_receipt: whatsappReceipt });
     } catch (err) {
         next(err);
     }

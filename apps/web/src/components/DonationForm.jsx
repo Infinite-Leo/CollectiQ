@@ -12,6 +12,7 @@ export default function DonationForm({ onSuccess }) {
         amount: '',
         mode: 'cash',
         status: 'paid',
+        due_date: '',
     });
     const [filteredDonors, setFilteredDonors] = useState([]);
     const [searching, setSearching] = useState(false);
@@ -64,9 +65,11 @@ export default function DonationForm({ onSuccess }) {
             const result = await addDonation({
                 donor: formData.donor_name,
                 donor_id: donorId,
+                phone: formData.phone,
                 amount: formData.amount,
                 mode: formData.mode,
                 status: formData.status,
+                due_date: formData.status === 'due' ? (formData.due_date || null) : null,
             });
 
             setStep('success');
@@ -230,6 +233,18 @@ export default function DonationForm({ onSuccess }) {
                     </button>
                 </div>
             </div>
+
+            {formData.status === 'due' && (
+                <div className="form-group slide-down">
+                    <label className="form-label">Promised / Expected Payment Date</label>
+                    <input
+                        type="date"
+                        className="form-input"
+                        value={formData.due_date}
+                        onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
+                    />
+                </div>
+            )}
 
             {error && (
                 <div className="error-msg">

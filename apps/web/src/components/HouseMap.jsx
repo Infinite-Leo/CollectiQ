@@ -56,10 +56,16 @@ function createHousePin(isCollected, zone) {
     });
 }
 
-export default function HouseMap({ houses = [], height = '360px' }) {
+export default function HouseMap({
+    houses = [],
+    clusters = [],
+    showHeatmap = false,
+    height = '360px',
+}) {
     const mapContainerRef = useRef(null);
     const mapInstanceRef = useRef(null);
     const markersLayerRef = useRef(null);
+    const heatmapLayerRef = useRef(null);
     const [selectedHouse, setSelectedHouse] = useState(null);
 
     const validHouses = houses.map((h, idx) => {
@@ -98,7 +104,9 @@ export default function HouseMap({ houses = [], height = '360px' }) {
             attribution: '© OpenStreetMap contributors | CollectiQ Smart Housing',
         }).addTo(map);
 
+        const heatmapGroup = L.layerGroup().addTo(map);
         const markersGroup = L.layerGroup().addTo(map);
+        heatmapLayerRef.current = heatmapGroup;
         markersLayerRef.current = markersGroup;
         mapInstanceRef.current = map;
 
@@ -111,6 +119,7 @@ export default function HouseMap({ houses = [], height = '360px' }) {
             map.remove();
             mapInstanceRef.current = null;
             markersLayerRef.current = null;
+            heatmapLayerRef.current = null;
         };
     }, []);
 
@@ -169,6 +178,66 @@ export default function HouseMap({ houses = [], height = '360px' }) {
         }
     }, [houses]);
 
+    // Render Territory Clustering + Multi-Year Historical Donation Heatmap Layer
+    useEffect(() => {
+        const map = mapInstanceRef.current;
+        const heatmapGroup = heatmapLayerRef.current;
+        if (!map || !heatmapGroup) return;
+
+        heatmapGroup.clearLayers();
+        if (!showHeatmap || !clusters || clusters.length === 0) return;
+
+        clusters.forEach((cluster) => {
+            if (!cluster?.centroid?.lat || !cluster?.centroid?.lng) return;
+            const intensity = Number(cluster.heat_intensity || 0.5);
+            const heatColor = intensity >= 0.8 ? '#EF4444' : intensity >= 0.55 ? '#F59E0B' : '#10B981';
+
+            // Outer cluster territory heat circle
+            const zoneCircle = L.circle([cluster.centroid.lat, cluster.centroid.lng], {
+                radius: cluster.radius_meters || 600,
+                color: heatColor,
+                weight: 2,
+                dashArray: '6 4',
+                fillColor: heatColor,
+                fillOpacity: 0.14 + intensity * 0.22,
+            });
+
+            // Inner high-yield core glow
+            const coreCircle = L.circle([cluster.centroid.lat, cluster.centroid.lng], {
+                radius: Math.round((cluster.radius_meters || 600) * 0.45),
+                stroke: false,
+                fillColor: heatColor,
+                fillOpacity: 0.22 + intensity * 0.2,
+            });
+
+            const popupHtml = `
+                <div style="font-family: Inter, sans-serif; min-width: 210px; padding: 4px;">
+                    <div style="font-size: 11px; font-weight: 800; color: ${heatColor}; text-transform: uppercase; margin-bottom: 4px;">
+                        ${cluster.priority_label || `Priority #${cluster.priority_rank || 1}`}
+                    </div>
+                    <div style="font-weight: 800; font-size: 14px; color: #111827; margin-bottom: 6px;">
+                        ${cluster.zone_label || cluster.team_name}
+                    </div>
+                    <div style="font-size: 12px; color: #374151; display: flex; justify-content: space-between; margin-bottom: 3px;">
+                        <span>3-Yr Historical Collected:</span>
+                        <strong style="color: #B45309;">₹${Number(cluster.historical_total_amount || 0).toLocaleString('en-IN')}</strong>
+                    </div>
+                    <div style="font-size: 12px; color: #374151; display: flex; justify-content: space-between; margin-bottom: 3px;">
+                        <span>2026 Target Potential:</span>
+                        <strong style="color: #1B5E20;">₹${Number(cluster.total_expected_amount || 0).toLocaleString('en-IN')}</strong>
+                    </div>
+                    <div style="font-size: 11px; color: #6B7280; margin-top: 4px;">
+                        ${cluster.houses_count} households • ~${cluster.estimated_walking_km} km walk
+                    </div>
+                </div>
+            `;
+
+            zoneCircle.bindPopup(popupHtml);
+            heatmapGroup.addLayer(zoneCircle);
+            heatmapGroup.addLayer(coreCircle);
+        });
+    }, [clusters, showHeatmap]);
+
     return (
         <div style={{ position: 'relative', width: '100%', borderRadius: '8px', overflow: 'hidden', border: '1px solid #E0E0E0' }}>
             {/* Real OpenStreetMap Canvas */}
@@ -209,6 +278,20 @@ export default function HouseMap({ houses = [], height = '360px' }) {
                             <span>{zone} (Pending)</span>
                         </div>
                     ))}
+                    {showHeatmap && (
+                        <>
+                            <span style={{ color: '#9CA3AF' }}>|</span>
+                            <span style={{ fontWeight: 700, color: '#B45309' }}>Historical Heat:</span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#EF4444', display: 'inline-block' }} />
+                                Priority #1 Yield
+                            </span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#F59E0B', display: 'inline-block' }} />
+                                High Yield
+                            </span>
+                        </>
+                    )}
                 </div>
 
                 <div style={{ fontSize: '0.7rem', color: '#6B7280', display: 'flex', alignItems: 'center', gap: '4px' }}>

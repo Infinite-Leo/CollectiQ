@@ -1,5 +1,6 @@
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../context/I18nContext';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import {
     LayoutDashboard, IndianRupee, MapPin, Users,
@@ -12,33 +13,33 @@ const standardPresidentNavLinks = [
     {
         group: 'Overview',
         items: [
-            { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+            { to: '/dashboard', label: 'Dashboard', tKey: 'nav_dashboard', icon: LayoutDashboard },
         ],
     },
     {
         group: 'Operations & Desks',
         items: [
-            { to: '/collector', label: 'Field Collector Desk', icon: Navigation },
-            { to: '/finance', label: 'Cashier & Finance Desk', icon: Landmark },
+            { to: '/collector', label: 'Field Collector Desk', tKey: 'nav_collector_desk', icon: Navigation },
+            { to: '/finance', label: 'Cashier & Finance Desk', tKey: 'nav_finance_desk', icon: Landmark },
         ],
     },
     {
         group: 'Collection & Mapping',
         items: [
-            { to: '/donations', label: 'Donations Register', icon: IndianRupee },
-            { to: '/houses', label: 'Houses & Mapping', icon: MapPin },
-            { to: '/collectors', label: 'Collectors', icon: Users },
-            { to: '/import', label: 'Import Donors (Excel)', icon: Upload },
+            { to: '/donations', label: 'Donations Register', tKey: 'nav_donations', icon: IndianRupee },
+            { to: '/houses', label: 'Houses & Mapping', tKey: 'nav_houses', icon: MapPin },
+            { to: '/collectors', label: 'Collectors', tKey: 'nav_collectors', icon: Users },
+            { to: '/import', label: 'Import Donors (Excel)', tKey: 'nav_import', icon: Upload },
         ],
     },
     {
         group: 'Executive Administration',
         items: [
-            { to: '/fraud', label: 'Review Flags', icon: ShieldAlert, badge: 3 },
-            { to: '/reports', label: 'Reports & Print', icon: BarChart3 },
-            { to: '/campaign/close', label: 'Close Campaign', icon: Archive },
-            { to: '/audit', label: 'Audit Log', icon: Clock },
-            { to: '/settings', label: 'Settings', icon: Settings },
+            { to: '/fraud', label: 'Review Flags', tKey: 'nav_fraud', icon: ShieldAlert, badge: 3 },
+            { to: '/reports', label: 'Reports & Print', tKey: 'nav_reports', icon: BarChart3 },
+            { to: '/campaign/close', label: 'Close Campaign', tKey: 'nav_close_campaign', icon: Archive },
+            { to: '/audit', label: 'Audit Log', tKey: 'nav_audit', icon: Clock },
+            { to: '/settings', label: 'Settings', tKey: 'nav_settings', icon: Settings },
         ],
     },
 ];
@@ -118,6 +119,7 @@ const MAX_WIDTH = 400;
 
 export default function Sidebar() {
     const { user, logout } = useAuth();
+    const { activeFestival, t } = useI18n();
     const navigate = useNavigate();
     const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User';
     const currentRole = user?.app_metadata?.role || 'president';
@@ -222,7 +224,7 @@ export default function Sidebar() {
                 </div>
                 <div className="sidebar-brand-text">
                     <h2>CollectiQ</h2>
-                    <span>Durga Puja 2026</span>
+                    <span>{activeFestival}</span>
                 </div>
             </div>
 
@@ -272,7 +274,7 @@ export default function Sidebar() {
                 <div className="sidebar-cta">
                     <Link to="/donations/new" style={{ textDecoration: 'none' }}>
                         <button style={{ minHeight: '44px', fontSize: '0.875rem', fontWeight: 700 }}>
-                            <Plus size={16} /> Record Collection
+                            <Plus size={16} /> {t('record_collection')}
                         </button>
                     </Link>
                 </div>
@@ -303,7 +305,7 @@ export default function Sidebar() {
                                     }}
                                 >
                                     <Icon size={18} />
-                                    <span style={{ flex: 1, fontWeight: 500 }}>{link.label}</span>
+                                    <span style={{ flex: 1, fontWeight: 500 }}>{link.tKey ? t(link.tKey, link.label) : link.label}</span>
                                     {link.badge && (
                                         <span style={{
                                             background: '#B91C1C',

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { MessageSquare, Check, ExternalLink } from 'lucide-react';
 import { formatIndianCurrency } from '../utils/indianNumberFormat';
+import { apiFetch } from '../utils/api';
+import { useI18n } from '../context/I18nContext';
 
 /**
  * Format localized WhatsApp reminder message
@@ -25,18 +27,33 @@ export const formatReminder = (donorName = 'Donor', balanceAmount = 0, eventName
 export default function ReminderTrigger({
     donorName = 'Donor',
     balanceAmount = 0,
-    eventName = 'Durga Puja 2026',
+    eventName,
     mobile = '',
     compact = false,
     onReminderSent,
 }) {
+    const { lang, activeFestival } = useI18n();
+    const resolvedEventName = eventName || activeFestival || 'Durga Puja 2026';
     const [sent, setSent] = useState(false);
 
     const handleClick = (e) => {
         e.stopPropagation();
-        const url = formatReminder(donorName, balanceAmount, eventName, mobile);
+        const url = formatReminder(donorName, balanceAmount, resolvedEventName, mobile);
         window.open(url, '_blank', 'noopener,noreferrer');
         setSent(true);
+        const formattedAmount = formatIndianCurrency(balanceAmount, false);
+        const msg = `Hello ${donorName}, this is a gentle reminder from the finance committee regarding your contribution of ₹${formattedAmount} for ${resolvedEventName}.`;
+        apiFetch('/api/v1/whatsapp/send', {
+            method: 'POST',
+            body: JSON.stringify({
+                donor_name: donorName,
+                phone: mobile,
+                message_text: msg,
+                rule_code: 'MANUAL_REMINDER',
+                lang,
+                event_name: resolvedEventName,
+            }),
+        }).catch(() => {});
         if (onReminderSent) {
             onReminderSent({ donorName, balanceAmount, mobile, timestamp: new Date() });
         }

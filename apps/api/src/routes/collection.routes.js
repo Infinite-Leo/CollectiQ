@@ -3,7 +3,9 @@ import { supabaseAdmin } from '../config/supabase.js';
 import { roleGuard } from '../middleware/auth.js';
 import { clusterTerritories } from '../services/clusteringService.js';
 import { predictExpectedDonation } from '../services/predictionService.js';
-import { recordCashHandoverFromCollection, recordLiveCollection, recordUnpaidPledge } from './finance.routes.js';
+import { recordCashHandoverFromCollection, recordLiveCollection, recordUnpaidPledge, settleUnpaidPledge } from './finance.routes.js';
+import { sendAutoReceiptWhatsApp } from '../services/whatsappService.js';
+import { getFallbackFestivalName } from './events.routes.js';
 
 const router = Router();
 
@@ -32,9 +34,9 @@ export function parseCollectionChat(rawText = '') {
 
     // 1. Detect Payment Status
     const lower = text.toLowerCase();
-    const pendingKeywords = ['pending', 'baaki', 'baki', 'unpaid', 'due', 'promise', 'not paid'];
-    const partialKeywords = ['partial', 'advance', 'part', 'kist', 'installment'];
-    const paidKeywords = ['paid', 'received', 'collected', 'diyeche', 'dilo', 'cleared', 'done', 'settled'];
+    const pendingKeywords = ['pending', 'baaki', 'baki', 'unpaid', 'due', 'promise', 'promised', 'not paid', 'बकाया', 'बाकी', 'বাকি'];
+    const partialKeywords = ['partial', 'advance', 'part', 'kist', 'installment', 'अग्रिम', 'আংশিক'];
+    const paidKeywords = ['paid', 'received', 'collected', 'diyeche', 'dilo', 'diya', 'gave', 'donated', 'cleared', 'done', 'settled', 'दिया', 'जमा', 'দিয়েছে', 'দিল'];
 
     if (pendingKeywords.some((w) => lower.includes(w))) {
         status = 'PENDING';
@@ -48,9 +50,9 @@ export function parseCollectionChat(rawText = '') {
     }
 
     // 2. Detect Payment Mode
-    const upiKeywords = ['upi', 'gpay', 'google pay', 'phonepe', 'paytm', 'bhim', 'qr'];
-    const cashKeywords = ['cash', 'nagad', 'rokod', 'hath-e', 'physical cash'];
-    const bankKeywords = ['bank', 'bank transfer', 'neft', 'rtgs', 'imps', 'cheque', 'check', 'online', 'netbanking'];
+    const upiKeywords = ['upi', 'gpay', 'google pay', 'phonepe', 'paytm', 'bhim', 'qr', 'यूपीआई', 'ইউপিআই'];
+    const cashKeywords = ['cash', 'nagad', 'rokod', 'hath-e', 'physical cash', 'नकद', 'कैश', 'নগদ'];
+    const bankKeywords = ['bank', 'bank transfer', 'neft', 'rtgs', 'imps', 'cheque', 'check', 'online', 'netbanking', 'बैंक', 'চেক'];
 
     if (upiKeywords.some((w) => lower.includes(w))) {
         mode = 'UPI';
@@ -63,13 +65,12 @@ export function parseCollectionChat(rawText = '') {
         confidence += 0.15;
     }
 
-    // 3. Extract Amount
-    // Matches patterns like ₹500, Rs. 12000, 12,000, 500, 1.5k, 2L
+    // 3. Extract Amount (strip ISO dates first so 2026 is never parsed as ₹2,026)
+    const textWithoutDates = text.replace(/\b20\d{2}-\d{2}-\d{2}\b/g, ' ');
     const amountRegex = /(?:₹|rs\.?|inr)?\s*([0-9]+(?:,[0-9]+)*(?:\.[0-9]{1,2})?)\s*(k|l|lakh)?/i;
-    const match = text.match(amountRegex);
+    const match = textWithoutDates.match(amountRegex);
 
-    // Extract numbers with optional currency prefix or k/L suffix
-    const pureNumbers = text.match(/(?:(?:₹|rs\.?|inr)\s*)?([0-9]+(?:,[0-9]+)*(?:\.[0-9]{1,2})?)(?:\s*(k|l|lakh))?/gi) || [];
+    const pureNumbers = textWithoutDates.match(/(?:(?:₹|rs\.?|inr)\s*)?([0-9]+(?:,[0-9]+)*(?:\.[0-9]{1,2})?)(?:\s*(k|l|lakh))?/gi) || [];
     let detectedNum = null;
 
     for (const token of pureNumbers) {
@@ -99,26 +100,31 @@ export function parseCollectionChat(rawText = '') {
     }
 
     // 4. Extract Donor Name
-    // Remove detected words, amounts, and stop words to isolate the person's name
     const stopWords = [
-        'paid', 'through', 'via', 'by', 'to', 'for', 'in', 'cash', 'upi', 'gpay',
+        'paid', 'through', 'via', 'by', 'to', 'for', 'in', 'from', 'cash', 'upi', 'gpay',
         'google pay', 'phonepe', 'paytm', 'bhim', 'payment', 'pending', 'partial',
-        'received', 'collected', 'transfer', 'bank', 'online', 'cheque', 'check',
-        'due', 'baaki', 'baki', 'rs', 'rs.', 'inr', 'rupees', 'rokod', 'nagad', 'amount'
+        'promised', 'promise', 'advance', 'tomorrow', 'today', 'log', 'record', 'entry',
+        'received', 'collected', 'collect', 'gave', 'donate', 'donated', 'donation',
+        'transfer', 'bank', 'online', 'cheque', 'check', 'due', 'baaki', 'baki', 'diya',
+        'diyeche', 'dilo', 'rs', 'rs.', 'inr', 'rupees', 'rokod', 'nagad', 'amount', 'on', 'at'
+    ];
+    const indicStopWords = [
+        'नकद', 'कैश', 'दान', 'दिया', 'जमा', 'बकाया', 'बाकी', 'रुपये', 'से', 'को', 'ने',
+        'নগদ', 'চাঁদা', 'দিয়েছে', 'দিল', 'বাকি', 'টাকা', 'থেকে'
     ];
 
-    let nameCandidate = text;
-    // Remove amount token
+    let nameCandidate = textWithoutDates;
     if (match && match[0]) {
         nameCandidate = nameCandidate.replace(match[0], ' ');
     }
-    // Remove pure numbers
     nameCandidate = nameCandidate.replace(/\b[0-9]+(?:,[0-9]+)*\b/g, ' ');
 
-    // Remove stop words (case insensitive, bounded)
     for (const sw of stopWords) {
         const swRegex = new RegExp(`\\b${sw}\\b`, 'gi');
         nameCandidate = nameCandidate.replace(swRegex, ' ');
+    }
+    for (const iw of indicStopWords) {
+        nameCandidate = nameCandidate.split(iw).join(' ');
     }
 
     // Clean punctuation and excess whitespace
@@ -174,6 +180,10 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
             promised_amount = amount,
             payment_mode = 'CASH',
             payment_status = 'PAID',
+            due_date = null,
+            promised_date = null,
+            lang = 'en',
+            event_name = null,
             physical_address_raw = '',
             gps_lat,
             gps_lng,
@@ -183,6 +193,8 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
             donor_phone: rawDonorPhone,
             phone: rawPhone,
         } = req.body;
+
+        const finalDueDate = due_date || promised_date || null;
 
         const donor_phone = rawDonorPhone || rawPhone || '';
 
@@ -260,14 +272,27 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
             collected_amount: Number(amount) || 0,
             payment_status: payment_status,
             payment_mode: payment_mode || 'CASH',
+            due_date: finalDueDate,
             physical_address_raw: physical_address_raw || null,
         };
 
-        const { data: ledgerData, error: ledgerErr } = await supabaseAdmin
+        let { data: ledgerData, error: ledgerErr } = await supabaseAdmin
             .from('collection_ledgers')
             .insert(ledgerRecord)
             .select()
             .single();
+
+        // Fallback if due_date column is not yet migrated in live DB
+        if (ledgerErr && finalDueDate) {
+            const { due_date: _ignoredDue, ...legacyLedgerRecord } = ledgerRecord;
+            const retry = await supabaseAdmin
+                .from('collection_ledgers')
+                .insert(legacyLedgerRecord)
+                .select()
+                .single();
+            ledgerData = retry.data;
+            ledgerErr = retry.error;
+        }
 
         if (ledgerErr) {
             console.error('Error inserting into collection_ledgers:', ledgerErr);
@@ -280,22 +305,33 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
 
         if ((payment_status === 'PAID' || payment_status === 'PARTIAL') && Number(amount) > 0) {
             try {
-                const { data: don } = await supabaseAdmin
+                const donationPayload = {
+                    club_id: clubId,
+                    event_id: finalCampaignId,
+                    donor_id: finalDonorId,
+                    collector_id: collectorId,
+                    amount: Number(amount),
+                    payment_mode: (payment_mode || 'CASH').toLowerCase(),
+                    receipt_number: receiptNumber,
+                    notes: notes || `Recorded via Mobile Collector Canvas (${payment_status})`,
+                    collection_lat: gps_lat || null,
+                    collection_lng: gps_lng || null,
+                    due_date: finalDueDate,
+                };
+                let { data: don, error: donErr } = await supabaseAdmin
                     .from('donations')
-                    .insert({
-                        club_id: clubId,
-                        event_id: finalCampaignId,
-                        donor_id: finalDonorId,
-                        collector_id: collectorId,
-                        amount: Number(amount),
-                        payment_mode: (payment_mode || 'CASH').toLowerCase(),
-                        receipt_number: receiptNumber,
-                        notes: notes || `Recorded via Mobile Collector Canvas (${payment_status})`,
-                        collection_lat: gps_lat || null,
-                        collection_lng: gps_lng || null,
-                    })
+                    .insert(donationPayload)
                     .select()
                     .single();
+                if (donErr && finalDueDate) {
+                    const { due_date: _ignoredDue, ...legacyDonPayload } = donationPayload;
+                    const retryDon = await supabaseAdmin
+                        .from('donations')
+                        .insert(legacyDonPayload)
+                        .select()
+                        .single();
+                    don = retryDon.data;
+                }
                 donationRecord = don;
             } catch (dErr) {
                 console.warn('Donation sync notice:', dErr?.message);
@@ -316,6 +352,7 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
             promised_amount: Number(promised_amount) || Number(amount) || 0,
             payment_mode: payment_mode || 'CASH',
             payment_status: payment_status || 'PAID',
+            due_date: finalDueDate,
             physical_address_raw: physical_address_raw || '',
             notes: notes || '',
             created_at: new Date().toISOString(),
@@ -333,7 +370,7 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
             });
         }
 
-        // 3. If status is PENDING or PARTIAL, register in Cashier Unpaid Pledges tracker
+        // 3. If status is PENDING or PARTIAL, register in Cashier Unpaid Pledges tracker; if PAID, stop reminders
         if (payment_status === 'PENDING' || payment_status === 'PARTIAL') {
             const promised = Number(promised_amount) || Number(amount) || 0;
             const collected = payment_status === 'PENDING' ? 0 : Number(amount) || 0;
@@ -345,18 +382,49 @@ router.post('/confirm', roleGuard(['president', 'secretary', 'collector']), asyn
                 promised_amount: promised,
                 collected_amount: collected,
                 pending_amount: pending,
+                due_date: finalDueDate,
                 zone: physical_address_raw || 'Field Ward',
                 status: payment_status,
                 last_reminder: 'Just now',
                 notes: notes || 'Recorded via Collector Canvas',
             });
+        } else if (payment_status === 'PAID') {
+            settleUnpaidPledge({ donor_name, phone: donor_phone });
+            if (finalDonorId) {
+                try {
+                    await supabaseAdmin
+                        .from('collection_ledgers')
+                        .update({ payment_status: 'PAID' })
+                        .eq('donor_id', finalDonorId)
+                        .neq('payment_status', 'PAID');
+                } catch {}
+            }
+        }
+
+        // 4. Auto-send / queue WhatsApp digital receipt when donor donates (PAID or PARTIAL > 0)
+        let whatsappReceipt = null;
+        const finalReceiptNo = donationRecord?.receipt_number || receiptNumber;
+        if ((payment_status === 'PAID' || payment_status === 'PARTIAL') && Number(amount) > 0) {
+            whatsappReceipt = await sendAutoReceiptWhatsApp({
+                clubId,
+                userId: collectorId,
+                donor_name: donor_name || 'Donor',
+                phone: donor_phone || '',
+                amount: Number(amount),
+                receipt_number: finalReceiptNo,
+                payment_mode: payment_mode || 'CASH',
+                payment_status,
+                event_name: event_name || getFallbackFestivalName(),
+                lang,
+            }).catch(() => null);
         }
 
         res.status(201).json({
             success: true,
             ledger: ledgerData || { ...ledgerRecord, id: 'simulated-' + Date.now() },
             donation: donationRecord,
-            receipt_number: donationRecord?.receipt_number || receiptNumber,
+            receipt_number: finalReceiptNo,
+            whatsapp_receipt: whatsappReceipt,
             message: `Collection of ₹${amount} for ${donor_name} confirmed successfully. Cashier ledger updated.`,
         });
     } catch (err) {

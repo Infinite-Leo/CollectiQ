@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { ShieldCheck, AlertTriangle, Eye, CheckCircle, XCircle, Search, HelpCircle, Check } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { ShieldCheck, AlertTriangle, Eye, CheckCircle, XCircle, Search, HelpCircle, Check, RefreshCw, Sparkles } from 'lucide-react';
 import { useToast } from '../components/ui/Toast';
 import Modal from '../components/Modal';
 import { useAppData } from '../context/AppDataContext';
 import { formatIndianCurrency } from '../utils/indianNumberFormat';
+import { apiFetch } from '../utils/api';
 
 const initialReviewFlags = [
     {
@@ -65,14 +66,49 @@ const initialReviewFlags = [
 
 export default function ReviewFlags() {
     const [flags, setFlags] = useState(initialReviewFlags);
+    const [mlStats, setMlStats] = useState(null);
+    const [scanning, setScanning] = useState(false);
     const [confirmAction, setConfirmAction] = useState(null);
     const [filterStatus, setFilterStatus] = useState('ALL');
     const { isLoadingAppData } = useAppData();
     const toast = useToast();
 
-    const updateStatus = (id, newStatus) => {
-        setFlags(flags.map((f) => (f.id === id ? { ...f, status: newStatus } : f)));
+    const loadFlags = async (scanOnly = false) => {
+        setScanning(true);
+        try {
+            const endpoint = scanOnly ? '/api/fraud/ml-scan' : '/api/fraud';
+            const res = await apiFetch(endpoint);
+            if (res?.data && res.data.length > 0) {
+                const formatted = res.data.map((f) => ({
+                    ...f,
+                    time: f.time || (f.created_at ? new Date(f.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Live ML'),
+                }));
+                setFlags(formatted);
+            }
+            if (res?.ml_stats) setMlStats(res.ml_stats);
+            if (scanOnly) toast.success('ML IQR & Z-Score anomaly scan completed');
+        } catch (err) {
+            console.warn('Fraud flags load fallback:', err?.message);
+        } finally {
+            setScanning(false);
+        }
+    };
+
+    useEffect(() => {
+        loadFlags(false);
+    }, []);
+
+    const updateStatus = async (id, newStatus) => {
+        setFlags((prev) => prev.map((f) => (f.id === id ? { ...f, status: newStatus } : f)));
         setConfirmAction(null);
+        try {
+            await apiFetch(`/api/fraud/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status: newStatus, resolution_notes: 'Reviewed by committee admin' }),
+            });
+        } catch (err) {
+            console.warn('Flag status persist fallback:', err?.message);
+        }
         toast.success(`Record marked as ${newStatus === 'resolved' ? 'Verified' : 'Acknowledged'}`);
     };
 
@@ -150,11 +186,39 @@ export default function ReviewFlags() {
                         Verification & Review Flags
                     </h1>
                     <p style={{ fontSize: '0.875rem', color: '#616161', marginTop: '4px' }}>
-                        {openCount} entry notices suggested by CollectiQ for secretary check
+                        {openCount} entry notices suggested by CollectiQ ML Anomaly Engine (IQR / Z-Score / GPS / Velocity)
                     </p>
+                    {mlStats && (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginTop: '6px', padding: '4px 10px', borderRadius: '6px', backgroundColor: '#E8F5E9', color: '#1B5E20', fontSize: '0.75rem', fontWeight: 700 }}>
+                            <Sparkles size={13} />
+                            <span>Scanned {mlStats.scanned_collections} entries • Median {formatIndianCurrency(mlStats.median_amount)} • IQR Upper Fence {formatIndianCurrency(mlStats.iqr_upper_fence)}</span>
+                        </div>
+                    )}
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                        type="button"
+                        onClick={() => loadFlags(true)}
+                        disabled={scanning}
+                        style={{
+                            padding: '8px 14px',
+                            minHeight: '40px',
+                            backgroundColor: '#1B5E20',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            borderRadius: '6px',
+                            fontWeight: 700,
+                            fontSize: '0.8125rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                        }}
+                    >
+                        <RefreshCw size={14} />
+                        <span>{scanning ? 'Scanning...' : 'Run ML Scan'}</span>
+                    </button>
                     {['ALL', 'open', 'investigating', 'resolved'].map((st) => (
                         <button
                             key={st}

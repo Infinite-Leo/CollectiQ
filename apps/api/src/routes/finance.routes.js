@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
 import { roleGuard } from '../middleware/auth.js';
+import { getFallbackCampaignTarget } from './events.routes.js';
 
 const router = Router();
 
@@ -132,6 +133,7 @@ export let inMemoryUnpaidPledges = [
         promised_amount: 7500,
         collected_amount: 0,
         pending_amount: 7500,
+        due_date: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         zone: 'Ballygunge',
         status: 'PENDING',
         last_reminder: '2 days ago',
@@ -144,6 +146,7 @@ export let inMemoryUnpaidPledges = [
         promised_amount: 5000,
         collected_amount: 0,
         pending_amount: 5000,
+        due_date: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         zone: 'Salt Lake Sector V',
         status: 'PENDING',
         last_reminder: 'Never',
@@ -156,6 +159,7 @@ export let inMemoryUnpaidPledges = [
         promised_amount: 4000,
         collected_amount: 1000,
         pending_amount: 3000,
+        due_date: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         zone: 'Bangur Avenue',
         status: 'PARTIAL',
         last_reminder: 'Yesterday',
@@ -168,6 +172,7 @@ export let inMemoryUnpaidPledges = [
         promised_amount: 2500,
         collected_amount: 0,
         pending_amount: 2500,
+        due_date: new Date().toISOString().split('T')[0],
         zone: 'Behala',
         status: 'PENDING',
         last_reminder: '3 days ago',
@@ -274,6 +279,7 @@ export function recordLiveCollection(collectionItem) {
         promised_amount: Number(collectionItem.promised_amount) || Number(collectionItem.amount) || 0,
         payment_mode: (collectionItem.payment_mode || 'CASH').toUpperCase(),
         payment_status: (collectionItem.payment_status || 'PAID').toUpperCase(),
+        due_date: collectionItem.due_date || null,
         notes: collectionItem.notes || '',
         zone: collectionItem.zone || collectionItem.physical_address_raw || 'Field Ward',
         created_at: collectionItem.created_at || new Date().toISOString(),
@@ -289,7 +295,7 @@ export function recordUnpaidPledge(pledgeItem) {
     if (!pledgeItem) return;
     const existingIdx = inMemoryUnpaidPledges.findIndex(
         p => p.donor_name?.toLowerCase() === pledgeItem.donor_name?.toLowerCase() ||
-             (pledgeItem.phone && p.phone === pledgeItem.phone)
+            (pledgeItem.phone && p.phone === pledgeItem.phone)
     );
     const item = {
         id: pledgeItem.id || 'acc-' + Date.now(),
@@ -297,7 +303,8 @@ export function recordUnpaidPledge(pledgeItem) {
         phone: pledgeItem.phone || '+91 98300 00000',
         promised_amount: Number(pledgeItem.promised_amount) || 0,
         collected_amount: Number(pledgeItem.collected_amount) || 0,
-        pending_amount: Number(pledgeItem.pending_amount) || (Number(pledgeItem.promised_amount) - Number(pledgeItem.collected_amount)),
+        pending_amount: Number(pledgeItem.pending_amount) ?? Math.max(0, Number(pledgeItem.promised_amount || 0) - Number(pledgeItem.collected_amount || 0)),
+        due_date: pledgeItem.due_date || null,
         zone: pledgeItem.zone || 'Field Ward',
         status: (pledgeItem.status || 'PENDING').toUpperCase(),
         last_reminder: pledgeItem.last_reminder || 'Just now',
@@ -309,6 +316,27 @@ export function recordUnpaidPledge(pledgeItem) {
         inMemoryUnpaidPledges.unshift(item);
     }
     return item;
+}
+
+/**
+ * Settles/removes unpaid pledge once the donor completes payment so regular reminders stop.
+ */
+export function settleUnpaidPledge({ donor_name, phone } = {}) {
+    const normName = (donor_name || '').trim().toLowerCase();
+    const cleanPhone = String(phone || '').replace(/[^0-9]/g, '').slice(-10);
+    let settledCount = 0;
+
+    for (let i = inMemoryUnpaidPledges.length - 1; i >= 0; i--) {
+        const p = inMemoryUnpaidPledges[i];
+        const pPhone = String(p.phone || '').replace(/[^0-9]/g, '').slice(-10);
+        const matchName = normName && p.donor_name?.trim().toLowerCase() === normName;
+        const matchPhone = cleanPhone && pPhone && pPhone === cleanPhone;
+        if (matchName || matchPhone) {
+            inMemoryUnpaidPledges.splice(i, 1);
+            settledCount += 1;
+        }
+    }
+    return settledCount;
 }
 
 // GET /api/v1/finance/handovers
@@ -574,10 +602,97 @@ let inMemoryBudgets = [
 ];
 
 let inMemoryExpenses = [
-    { id: 'exp-1', category: 'Idol & Murti Artistry', amount: 60000, paid_to: 'Sanatan Pal, Kumartuli', voucher_no: 'VCH-041', payment_mode: 'BANK_TRANSFER', date: '2026-09-08', notes: 'Stage 2 clay modeling installment' },
-    { id: 'exp-2', category: 'Pandal Construction & Bamboo Decor', amount: 85000, paid_to: 'Maa Tara Decorators', voucher_no: 'VCH-042', payment_mode: 'CASH', date: '2026-09-09', notes: 'Bamboo & fabric delivery batch 1' },
-    { id: 'exp-3', category: 'Civic Permissions, Fire & Security', amount: 15000, paid_to: 'CESC Temporary Supply', voucher_no: 'VCH-043', payment_mode: 'UPI', date: '2026-09-10', notes: 'Festival power connection security deposit' },
+    {
+        id: 'exp-1',
+        category: 'Idol & Murti Artistry',
+        total_agreed: 120000,
+        amount: 60000,
+        advance_paid: 60000,
+        adjustment_amount: 0,
+        balance_remaining: 60000,
+        settlement_status: 'ADVANCE_ONLY',
+        paid_to: 'Sanatan Pal, Kumartuli',
+        voucher_no: 'VCH-041',
+        payment_mode: 'BANK_TRANSFER',
+        date: '2026-09-08',
+        notes: 'Stage 2 clay modeling advance installment (₹60k balance on delivery)',
+        adjustments: [
+            { id: 'adj-1', type: 'ADVANCE', signed_amount: 60000, mode: 'BANK_TRANSFER', notes: 'Initial clay modeling advance', date: '2026-09-08' },
+        ],
+    },
+    {
+        id: 'exp-2',
+        category: 'Pandal Construction & Bamboo Decor',
+        total_agreed: 110000,
+        amount: 85000,
+        advance_paid: 85000,
+        adjustment_amount: -5000,
+        balance_remaining: 20000,
+        settlement_status: 'PARTIAL',
+        paid_to: 'Maa Tara Decorators',
+        voucher_no: 'VCH-042',
+        payment_mode: 'CASH',
+        date: '2026-09-09',
+        notes: 'Bamboo & fabric delivery batch 1 (-₹5,000 material discount)',
+        adjustments: [
+            { id: 'adj-2', type: 'ADVANCE', signed_amount: 85000, mode: 'CASH', notes: 'Batch 1 advance', date: '2026-09-09' },
+            { id: 'adj-3', type: 'REFUND', signed_amount: -5000, mode: 'CASH', notes: 'Returned extra bamboo poles (-₹5,000)', date: '2026-09-10' },
+        ],
+    },
+    {
+        id: 'exp-3',
+        category: 'Civic Permissions, Fire & Security',
+        total_agreed: 15000,
+        amount: 15000,
+        advance_paid: 15000,
+        adjustment_amount: 0,
+        balance_remaining: 0,
+        settlement_status: 'SETTLED',
+        paid_to: 'CESC Temporary Supply',
+        voucher_no: 'VCH-043',
+        payment_mode: 'UPI',
+        date: '2026-09-10',
+        notes: 'Festival power connection security deposit',
+        adjustments: [
+            { id: 'adj-4', type: 'FINAL_SETTLEMENT', signed_amount: 15000, mode: 'UPI', notes: 'Full deposit paid', date: '2026-09-10' },
+        ],
+    },
 ];
+
+let inMemoryEmergencyFund = [
+    {
+        id: 'emf-1',
+        entry_type: 'MANUAL_DEPOSIT',
+        amount: 50000,
+        balance_after: 50000,
+        reason: 'Initial Puja contingency & medical/rain reserve seed',
+        approved_by_name: 'Amitava Mukherjee',
+        created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+];
+
+function computeExpenseFields(exp) {
+    const totalAgreed = Number(exp.total_agreed ?? exp.amount ?? 0);
+    const advancePaid = Number(exp.advance_paid ?? exp.amount ?? 0);
+    const adjustment = Number(exp.adjustment_amount ?? 0);
+    const netContract = Math.max(0, totalAgreed + adjustment);
+    const balanceRemaining = netContract - advancePaid;
+    let status = 'SETTLED';
+    if (balanceRemaining < 0) status = 'REFUND_DUE';
+    else if (advancePaid > 0 && balanceRemaining > 0) status = (exp.adjustments?.length || 0) > 1 ? 'PARTIAL' : 'ADVANCE_ONLY';
+    else if (advancePaid === 0 && balanceRemaining > 0) status = 'ADVANCE_ONLY';
+
+    return {
+        ...exp,
+        total_agreed: totalAgreed,
+        amount: advancePaid,
+        advance_paid: advancePaid,
+        adjustment_amount: adjustment,
+        net_contract: netContract,
+        balance_remaining: balanceRemaining,
+        settlement_status: status,
+    };
+}
 
 // GET /api/v1/finance/budgets
 router.get('/budgets', async (req, res, next) => {
@@ -633,38 +748,352 @@ router.post('/budgets', roleGuard(['president', 'secretary', 'cashier']), async 
 // GET /api/v1/finance/expenses
 router.get('/expenses', async (req, res, next) => {
     try {
-        res.json({ success: true, data: inMemoryExpenses });
+        const enriched = inMemoryExpenses.map(computeExpenseFields);
+        res.json({ success: true, data: enriched });
     } catch (err) {
         next(err);
     }
 });
 
-// POST /api/v1/finance/expenses
+// POST /api/v1/finance/expenses — Supports full settlement OR advance payment (#9)
 router.post('/expenses', roleGuard(['president', 'secretary', 'cashier']), async (req, res, next) => {
     try {
-        const { category, amount, paid_to, voucher_no, payment_mode = 'CASH', notes = '' } = req.body;
-        if (!category || !amount || !paid_to) {
-            return res.status(400).json({ error: 'Category, amount, and recipient are required' });
+        const {
+            category,
+            amount,
+            total_agreed,
+            adjustment_amount = 0,
+            is_advance = false,
+            paid_to,
+            voucher_no,
+            payment_mode = 'CASH',
+            notes = '',
+        } = req.body;
+
+        const paidNow = Number(amount);
+        const agreedTotal = total_agreed !== undefined && total_agreed !== '' ? Number(total_agreed) : paidNow;
+        const adj = Number(adjustment_amount) || 0;
+
+        if (!category || !Number.isFinite(paidNow) || paidNow < 0 || !paid_to) {
+            return res.status(400).json({ error: 'Category, valid paid amount, and recipient are required' });
         }
-        const newExp = {
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        const rawExp = {
             id: 'exp-' + Date.now(),
             category,
-            amount: Number(amount),
+            total_agreed: agreedTotal,
+            amount: paidNow,
+            advance_paid: paidNow,
+            adjustment_amount: adj,
             paid_to,
             voucher_no: voucher_no || `VCH-${Date.now().toString().slice(-4)}`,
             payment_mode,
-            date: new Date().toISOString().split('T')[0],
-            notes,
+            date: todayStr,
+            notes: notes || (is_advance || paidNow < agreedTotal ? `Advance paid (₹${paidNow} of ₹${agreedTotal})` : ''),
+            adjustments: [
+                {
+                    id: 'adj-' + Date.now(),
+                    type: paidNow < agreedTotal || is_advance ? 'ADVANCE' : 'FINAL_SETTLEMENT',
+                    signed_amount: paidNow,
+                    mode: payment_mode,
+                    notes: notes || 'Initial voucher entry',
+                    date: todayStr,
+                },
+                ...(adj !== 0
+                    ? [{
+                        id: 'adj-init-' + Date.now(),
+                        type: adj > 0 ? 'ADDITION' : 'REFUND',
+                        signed_amount: adj,
+                        mode: payment_mode,
+                        notes: adj > 0 ? 'Initial + addition' : 'Initial - discount/refund',
+                        date: todayStr,
+                    }]
+                    : []),
+            ],
         };
-        inMemoryExpenses.unshift(newExp);
 
-        // Update corresponding budget spent amount
-        const b = inMemoryBudgets.find(b => b.category_name.toLowerCase().includes(category.toLowerCase()) || category.toLowerCase().includes(b.category_name.toLowerCase()));
-        if (b) {
-            b.spent_amount = Number(b.spent_amount || 0) + Number(amount);
+        const computed = computeExpenseFields(rawExp);
+        inMemoryExpenses.unshift(computed);
+
+        // Update corresponding budget spent amount by cash actually paid out
+        const b = inMemoryBudgets.find(
+            (bgt) =>
+                bgt.category_name.toLowerCase().includes(category.toLowerCase()) ||
+                category.toLowerCase().includes(bgt.category_name.toLowerCase())
+        );
+        if (b && paidNow > 0) {
+            b.spent_amount = Number(b.spent_amount || 0) + paidNow;
         }
 
-        res.status(201).json({ success: true, data: newExp, message: 'Expense recorded in cashier ledger' });
+        res.status(201).json({
+            success: true,
+            data: computed,
+            message: computed.settlement_status === 'SETTLED'
+                ? 'Full expense recorded in cashier ledger'
+                : `Advance voucher recorded (Balance remaining: ₹${computed.balance_remaining.toLocaleString('en-IN')})`,
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// POST /api/v1/finance/expenses/:id/adjust — Record (+) extra payout/settlement or (-) refund/discount (#9)
+router.post('/expenses/:id/adjust', roleGuard(['president', 'secretary', 'cashier']), async (req, res, next) => {
+    try {
+        const { signed_amount, adjustment_type, payment_mode = 'CASH', notes = '' } = req.body;
+        const delta = Number(signed_amount);
+
+        if (!Number.isFinite(delta) || delta === 0) {
+            return res.status(400).json({ error: 'Non-zero signed_amount (+ or -) is required' });
+        }
+
+        const idx = inMemoryExpenses.findIndex((e) => e.id === req.params.id);
+        if (idx === -1) {
+            return res.status(404).json({ error: 'Expense voucher not found' });
+        }
+
+        const existing = inMemoryExpenses[idx];
+        const todayStr = new Date().toISOString().split('T')[0];
+        const inferredType = adjustment_type || (delta > 0 ? 'ADDITION' : 'REFUND');
+
+        let nextAdvancePaid = Number(existing.advance_paid ?? existing.amount ?? 0);
+        let nextAdjustmentAmount = Number(existing.adjustment_amount ?? 0);
+
+        if (inferredType === 'FINAL_SETTLEMENT' || inferredType === 'ADVANCE') {
+            // Paying more toward the agreed contract
+            nextAdvancePaid = Math.max(0, nextAdvancePaid + delta);
+        } else if (delta > 0) {
+            // (+) Extra work / payout added and paid
+            nextAdvancePaid += delta;
+            nextAdjustmentAmount += delta;
+        } else {
+            // (-) Vendor refund or discount
+            nextAdjustmentAmount += delta;
+            if (inferredType === 'REFUND') {
+                nextAdvancePaid = Math.max(0, nextAdvancePaid + delta);
+            }
+        }
+
+        const updatedRaw = {
+            ...existing,
+            advance_paid: nextAdvancePaid,
+            amount: nextAdvancePaid,
+            adjustment_amount: nextAdjustmentAmount,
+            adjustments: [
+                ...(existing.adjustments || []),
+                {
+                    id: 'adj-' + Date.now(),
+                    type: inferredType,
+                    signed_amount: delta,
+                    mode: payment_mode,
+                    notes: notes || (delta > 0 ? `+₹${delta} additional payment` : `-₹${Math.abs(delta)} adjustment/refund`),
+                    date: todayStr,
+                },
+            ],
+        };
+
+        const computed = computeExpenseFields(updatedRaw);
+        inMemoryExpenses[idx] = computed;
+
+        // Sync net budget spent delta
+        const b = inMemoryBudgets.find(
+            (bgt) =>
+                bgt.category_name.toLowerCase().includes(computed.category.toLowerCase()) ||
+                computed.category.toLowerCase().includes(bgt.category_name.toLowerCase())
+        );
+        if (b) {
+            const actualPaidDelta = nextAdvancePaid - Number(existing.advance_paid ?? existing.amount ?? 0);
+            b.spent_amount = Math.max(0, Number(b.spent_amount || 0) + actualPaidDelta);
+        }
+
+        try {
+            await supabaseAdmin.from('expense_adjustments').insert({
+                club_id: req.clubId,
+                expense_id: existing.id,
+                adjustment_type: inferredType,
+                signed_amount: delta,
+                payment_mode,
+                notes,
+                logged_by: req.appUserId || null,
+            });
+        } catch (dbErr) {
+            console.warn('Expense adjustment DB log fallback:', dbErr?.message);
+        }
+
+        res.json({
+            success: true,
+            data: computed,
+            message: `Adjustment (${delta > 0 ? '+' : '-'}₹${Math.abs(delta).toLocaleString('en-IN')}) applied`,
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// GET /api/v1/finance/fund-allocation-summary — 3-column Income vs Allocation vs Spend (CSH-5.4)
+router.get('/fund-allocation-summary', async (req, res, next) => {
+    try {
+        const categories = inMemoryBudgets.map((b) => {
+            const catExpenses = inMemoryExpenses
+                .map(computeExpenseFields)
+                .filter((e) => e.category.toLowerCase() === b.category_name.toLowerCase());
+            const totalAgreed = catExpenses.reduce((s, e) => s + Number(e.net_contract || 0), 0);
+            const totalPaid = Number(b.spent_amount || 0);
+            const pendingAdvanceBalance = catExpenses.reduce((s, e) => s + Math.max(0, Number(e.balance_remaining || 0)), 0);
+            const allocated = Number(b.allocated_amount || 0);
+            return {
+                ...b,
+                total_committed: Math.max(totalPaid, totalAgreed),
+                advance_balance_due: pendingAdvanceBalance,
+                remaining_budget: allocated - totalPaid,
+                utilization_pct: allocated > 0 ? Math.min(100, Math.round((totalPaid / allocated) * 100)) : 0,
+            };
+        });
+
+        const totalAllocated = categories.reduce((s, c) => s + Number(c.allocated_amount || 0), 0);
+        const totalSpent = categories.reduce((s, c) => s + Number(c.spent_amount || 0), 0);
+        const totalPendingVendorBalance = categories.reduce((s, c) => s + c.advance_balance_due, 0);
+        const emergencyBalance = inMemoryEmergencyFund.length > 0 ? inMemoryEmergencyFund[0].balance_after : 0;
+
+        res.json({
+            success: true,
+            data: {
+                categories,
+                totals: {
+                    allocated: totalAllocated,
+                    spent: totalSpent,
+                    remaining: totalAllocated - totalSpent,
+                    pending_vendor_balance: totalPendingVendorBalance,
+                    emergency_fund_balance: emergencyBalance,
+                },
+            },
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// GET /api/v1/finance/emergency-fund — Excess detection & Emergency Reserve Fund (#10)
+router.get('/emergency-fund', async (req, res, next) => {
+    try {
+        const reconciledCash = inMemoryHandovers
+            .filter((h) => h.handover_status === 'RECONCILED')
+            .reduce((s, h) => s + Number(h.amount_verified || h.amount_declared || 0), 0);
+        const directUpi = inMemoryCollections
+            .filter((c) => c.payment_mode === 'UPI' && c.payment_status !== 'PENDING')
+            .reduce((s, c) => s + Number(c.amount || 0), 0);
+        const directBank = inMemoryCollections
+            .filter((c) => (c.payment_mode === 'BANK_TRANSFER' || c.payment_mode === 'CHEQUE') && c.payment_status !== 'PENDING')
+            .reduce((s, c) => s + Number(c.amount || 0), 0);
+
+        const totalInflow = reconciledCash + directUpi + directBank;
+        const totalBudget = inMemoryBudgets.reduce((s, b) => s + Number(b.allocated_amount || 0), 0);
+        const totalExpenses = inMemoryExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const campaignTarget = getFallbackCampaignTarget();
+
+        const excessOverTarget = Math.max(0, totalInflow - campaignTarget);
+        const excessOverBudget = Math.max(0, totalInflow - totalBudget);
+        const reserveBalance = inMemoryEmergencyFund.length > 0 ? inMemoryEmergencyFund[0].balance_after : 0;
+
+        let dbEntries = [];
+        try {
+            if (req.clubId) {
+                const { data } = await supabaseAdmin
+                    .from('emergency_fund_ledger')
+                    .select('*')
+                    .eq('club_id', req.clubId)
+                    .order('created_at', { ascending: false })
+                    .limit(30);
+                if (data && data.length > 0) dbEntries = data;
+            }
+        } catch (dbErr) {
+            console.warn('Emergency fund DB fetch fallback:', dbErr?.message);
+        }
+
+        const ledger = dbEntries.length > 0 ? dbEntries : inMemoryEmergencyFund;
+        const currentBalance = ledger.length > 0 ? Number(ledger[0].balance_after || 0) : reserveBalance;
+
+        res.json({
+            success: true,
+            data: {
+                balance: currentBalance,
+                total_inflow: totalInflow,
+                campaign_target: campaignTarget,
+                total_budget: totalBudget,
+                total_expenses: totalExpenses,
+                excess_over_target: excessOverTarget,
+                excess_over_budget: excessOverBudget,
+                available_excess_to_reserve: Math.max(0, Math.max(excessOverTarget, excessOverBudget) - currentBalance),
+                ledger,
+            },
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// POST /api/v1/finance/emergency-fund — Allocate excess or log emergency drawdown (#10)
+router.post('/emergency-fund', roleGuard(['president', 'secretary', 'cashier']), async (req, res, next) => {
+    try {
+        const { entry_type = 'EXCESS_ALLOCATION', amount, reason = 'Excess collection transferred to Emergency Reserve' } = req.body;
+        const numAmount = Number(amount);
+
+        if (!Number.isFinite(numAmount) || numAmount <= 0) {
+            return res.status(400).json({ error: 'Positive amount is required' });
+        }
+        if (!['EXCESS_ALLOCATION', 'MANUAL_DEPOSIT', 'EMERGENCY_DRAWDOWN'].includes(entry_type)) {
+            return res.status(400).json({ error: 'Invalid entry_type' });
+        }
+
+        const prevBalance = inMemoryEmergencyFund.length > 0 ? Number(inMemoryEmergencyFund[0].balance_after || 0) : 0;
+        if (entry_type === 'EMERGENCY_DRAWDOWN' && numAmount > prevBalance) {
+            return res.status(400).json({ error: `Insufficient emergency reserve balance (₹${prevBalance.toLocaleString('en-IN')})` });
+        }
+
+        const balanceAfter = entry_type === 'EMERGENCY_DRAWDOWN'
+            ? prevBalance - numAmount
+            : prevBalance + numAmount;
+
+        const entry = {
+            id: 'emf-' + Date.now(),
+            entry_type,
+            amount: numAmount,
+            balance_after: balanceAfter,
+            reason,
+            approved_by_name: req.appUser?.full_name || 'Committee Treasurer',
+            created_at: new Date().toISOString(),
+        };
+
+        try {
+            if (req.clubId) {
+                const { data } = await supabaseAdmin
+                    .from('emergency_fund_ledger')
+                    .insert({
+                        club_id: req.clubId,
+                        entry_type,
+                        amount: numAmount,
+                        balance_after: balanceAfter,
+                        reason,
+                        approved_by: req.appUserId || null,
+                    })
+                    .select()
+                    .single();
+                if (data?.id) entry.id = data.id;
+            }
+        } catch (dbErr) {
+            console.warn('Emergency fund DB insert fallback:', dbErr?.message);
+        }
+
+        inMemoryEmergencyFund.unshift(entry);
+        res.status(201).json({
+            success: true,
+            data: entry,
+            balance: balanceAfter,
+            message: entry_type === 'EMERGENCY_DRAWDOWN'
+                ? `Emergency drawdown of ₹${numAmount.toLocaleString('en-IN')} recorded`
+                : `₹${numAmount.toLocaleString('en-IN')} added to Emergency Reserve Fund`,
+        });
     } catch (err) {
         next(err);
     }
@@ -750,7 +1179,7 @@ router.get('/unpaid-pledges', async (req, res, next) => {
         try {
             const { data: ledgers, error: lErr } = await supabaseAdmin
                 .from('collection_ledgers')
-                .select('id, promised_amount, collected_amount, payment_status, physical_address_raw, created_at, donor_id, donors(full_name, phone)')
+                .select('id, promised_amount, collected_amount, payment_status, due_date, physical_address_raw, created_at, donor_id, donors(full_name, phone)')
                 .in('payment_status', ['PENDING', 'PARTIAL', 'pending', 'partial'])
                 .order('created_at', { ascending: false });
 
@@ -765,6 +1194,7 @@ router.get('/unpaid-pledges', async (req, res, next) => {
                         promised_amount: promised,
                         collected_amount: collected,
                         pending_amount: Math.max(0, promised - collected),
+                        due_date: l.due_date || null,
                         zone: l.physical_address_raw || 'Field Ward',
                         status: l.payment_status?.toUpperCase() || 'PENDING',
                         last_reminder: 'Recently flagged',
@@ -786,11 +1216,18 @@ router.get('/unpaid-pledges', async (req, res, next) => {
             }
         }
 
+        const todayStr = new Date().toISOString().split('T')[0];
+        const enriched = merged.map((p) => ({
+            ...p,
+            is_overdue: Boolean(p.due_date && p.due_date < todayStr && Number(p.pending_amount || 0) > 0),
+        }));
+
         res.json({
             success: true,
-            data: merged,
-            total_outstanding: merged.reduce((sum, p) => sum + Number(p.pending_amount || 0), 0),
-            count: merged.length,
+            data: enriched,
+            total_outstanding: enriched.reduce((sum, p) => sum + Number(p.pending_amount || 0), 0),
+            overdue_count: enriched.filter((p) => p.is_overdue).length,
+            count: enriched.length,
         });
     } catch (err) {
         next(err);
@@ -818,9 +1255,15 @@ router.get('/treasury-summary', async (req, res, next) => {
             .reduce((s, c) => s + Number(c.amount || 0), 0);
 
         const totalExpenses = inMemoryExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const totalAdvancesPending = inMemoryExpenses
+            .map(computeExpenseFields)
+            .reduce((s, e) => s + Math.max(0, Number(e.balance_remaining || 0)), 0);
         const totalBudget = inMemoryBudgets.reduce((s, b) => s + Number(b.allocated_amount || 0), 0);
+        const totalInflow = reconciledCashInVault + directUpi + directBank;
+        const campaignTarget = getFallbackCampaignTarget();
+        const emergencyFundBalance = inMemoryEmergencyFund.length > 0 ? Number(inMemoryEmergencyFund[0].balance_after || 0) : 0;
 
-        const netVaultBalance = reconciledCashInVault + directUpi + directBank - totalExpenses;
+        const netVaultBalance = totalInflow - totalExpenses;
 
         res.json({
             success: true,
@@ -830,9 +1273,13 @@ router.get('/treasury-summary', async (req, res, next) => {
                 reconciled_cash_in_vault: reconciledCashInVault,
                 direct_upi: directUpi,
                 direct_bank: directBank,
-                total_inflow: reconciledCashInVault + directUpi + directBank,
+                total_inflow: totalInflow,
                 total_expenses: totalExpenses,
+                total_advances_pending: totalAdvancesPending,
                 total_budget: totalBudget,
+                campaign_target: campaignTarget,
+                excess_surplus: Math.max(0, totalInflow - Math.min(campaignTarget, totalBudget)),
+                emergency_fund_balance: emergencyFundBalance,
                 total_unpaid_pledges: inMemoryUnpaidPledges.reduce((s, p) => s + Number(p.pending_amount || 0), 0),
             },
         });

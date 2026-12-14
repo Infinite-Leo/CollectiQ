@@ -4,6 +4,209 @@ import { roleGuard } from '../middleware/auth.js';
 
 const router = Router();
 
+// Fallback in-memory target store when operating in demo/unseeded mode
+let fallbackCampaignState = {
+    id: '00000000-0000-0000-0000-000000000001',
+    name: 'Durga Puja 2026',
+    target_amount: 2500000,
+};
+
+let inMemoryTargetHistory = [
+    {
+        id: 'tgt-init-1',
+        previous_target: 2200000,
+        new_target: 2500000,
+        reason: 'Initial Puja committee budget revision for illumination gates',
+        changed_by_name: 'Amitava Mukherjee',
+        created_at: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+];
+
+export function getFallbackCampaignTarget() {
+    return fallbackCampaignState.target_amount;
+}
+
+export function getFallbackFestivalName() {
+    return fallbackCampaignState.name;
+}
+
+export const FESTIVAL_PRESETS = [
+    'Durga Puja 2026',
+    'Ganesh Chaturthi 2026',
+    'Navratri & Garba 2026',
+    'Diwali Mahotsav 2026',
+    'Kali Puja 2026',
+    'Chhath Puja 2026',
+    'Saraswati Puja 2026',
+    'Pongal Festival 2026',
+    'Onam Celebration 2026',
+    'Bihu Utsav 2026',
+    'Holi Milan 2026',
+    'Eid Milan 2026',
+    'Christmas Carnival 2026',
+    'Ugadi Utsav 2026',
+];
+
+// PATCH /api/events/active-festival — Switch active festival name across the platform
+router.patch('/active-festival', roleGuard(['president', 'secretary', 'cashier', 'collector']), async (req, res, next) => {
+    try {
+        const { festival_name } = req.body || {};
+        if (!festival_name || !String(festival_name).trim()) {
+            return res.status(400).json({ error: 'festival_name is required' });
+        }
+        const trimmed = String(festival_name).trim();
+        fallbackCampaignState.name = trimmed;
+
+        if (req.clubId) {
+            try {
+                await supabaseAdmin
+                    .from('events')
+                    .update({ name: trimmed })
+                    .eq('club_id', req.clubId)
+                    .eq('status', 'active');
+            } catch (dbErr) {
+                console.warn('Active festival DB update fallback:', dbErr?.message);
+            }
+        }
+
+        res.json({
+            success: true,
+            data: { festival_name: trimmed, presets: FESTIVAL_PRESETS },
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// GET /api/events/active-target — Get active campaign target & revision history (#7)
+router.get('/active-target', async (req, res, next) => {
+    try {
+        let activeEvent = null;
+        let history = [];
+
+        if (req.clubId) {
+            const { data: ev } = await supabaseAdmin
+                .from('events')
+                .select('id, name, target_amount, status, start_date, end_date')
+                .eq('club_id', req.clubId)
+                .eq('status', 'active')
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+
+            if (ev) {
+                activeEvent = ev;
+                if (ev.target_amount && Number(ev.target_amount) > 0) {
+                    fallbackCampaignState.target_amount = Number(ev.target_amount);
+                }
+                const { data: hist } = await supabaseAdmin
+                    .from('campaign_target_history')
+                    .select('*, users!changed_by(full_name)')
+                    .eq('event_id', ev.id)
+                    .order('created_at', { ascending: false })
+                    .limit(20);
+                if (hist && hist.length > 0) {
+                    history = hist.map((h) => ({
+                        ...h,
+                        changed_by_name: h.users?.full_name || 'Committee Admin',
+                    }));
+                }
+            }
+        }
+
+        res.json({
+            success: true,
+            data: {
+                event_id: activeEvent?.id || fallbackCampaignState.id,
+                event_name: activeEvent?.name || fallbackCampaignState.name,
+                target_amount: Number(activeEvent?.target_amount || fallbackCampaignState.target_amount),
+                history: history.length > 0 ? history : inMemoryTargetHistory,
+            },
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// PATCH /api/events/:id/target — Dynamically update campaign target with audit log (#7)
+router.patch('/:id/target', roleGuard(['president', 'secretary']), async (req, res, next) => {
+    try {
+        const { target_amount, reason = 'Committee target revision' } = req.body;
+        const newTarget = Number(target_amount);
+
+        if (!Number.isFinite(newTarget) || newTarget < 0) {
+            return res.status(400).json({ error: 'Valid non-negative target_amount is required' });
+        }
+
+        const eventId = req.params.id;
+        let previousTarget = fallbackCampaignState.target_amount;
+        let updatedEvent = null;
+
+        if (req.clubId && eventId && eventId !== fallbackCampaignState.id) {
+            const { data: existing } = await supabaseAdmin
+                .from('events')
+                .select('id, name, target_amount')
+                .eq('id', eventId)
+                .eq('club_id', req.clubId)
+                .maybeSingle();
+
+            if (existing) {
+                previousTarget = Number(existing.target_amount || 0);
+                const { data: upd, error: updErr } = await supabaseAdmin
+                    .from('events')
+                    .update({ target_amount: newTarget })
+                    .eq('id', eventId)
+                    .eq('club_id', req.clubId)
+                    .select()
+                    .single();
+
+                if (!updErr && upd) {
+                    updatedEvent = upd;
+                }
+
+                try {
+                    await supabaseAdmin.from('campaign_target_history').insert({
+                        club_id: req.clubId,
+                        event_id: eventId,
+                        previous_target: previousTarget,
+                        new_target: newTarget,
+                        reason,
+                        changed_by: req.appUserId || null,
+                    });
+                } catch (histErr) {
+                    console.warn('Target history DB insert fallback:', histErr?.message);
+                }
+            }
+        }
+
+        const historyEntry = {
+            id: 'tgt-' + Date.now(),
+            event_id: updatedEvent?.id || eventId,
+            previous_target: previousTarget,
+            new_target: newTarget,
+            reason,
+            changed_by_name: req.appUser?.full_name || 'Committee Admin',
+            created_at: new Date().toISOString(),
+        };
+
+        fallbackCampaignState.target_amount = newTarget;
+        inMemoryTargetHistory.unshift(historyEntry);
+
+        res.json({
+            success: true,
+            data: {
+                event_id: updatedEvent?.id || eventId,
+                previous_target: previousTarget,
+                target_amount: newTarget,
+                history_entry: historyEntry,
+            },
+            message: `Campaign target updated to ₹${newTarget.toLocaleString('en-IN')}`,
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
 // GET /api/events — List events for current club
 router.get('/', async (req, res, next) => {
     try {

@@ -25,6 +25,10 @@ import visitScheduleRoutes from './routes/visitSchedule.routes.js';
 import importRoutes from './routes/import.routes.js';
 import exportRoutes from './routes/export.routes.js';
 import mlRoutes from './routes/ml.routes.js';
+import whatsappRoutes, { fetchUnpaidPledgesWithRecovery, getActiveEventMeta } from './routes/whatsapp.routes.js';
+import nlpRoutes, { publicNlpRouter } from './routes/nlp.routes.js';
+import i18nRoutes from './routes/i18n.routes.js';
+import { startWhatsAppScheduler } from './services/whatsappService.js';
 import { seedDevData } from './seed.js';
 
 const app = express();
@@ -68,8 +72,12 @@ app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// ── Public Auth Routes (no JWT required) ─────────────────────────
+// ── Public Auth & Public AI Discovery Routes (no JWT required) ──
 app.use('/api/auth', authRoutes);
+app.use('/api/v1/nlp', publicNlpRouter);
+app.use('/api/nlp', publicNlpRouter);
+app.use('/api/v1/i18n', i18nRoutes);
+app.use('/api/i18n', i18nRoutes);
 
 // ── Auth Middleware (all /api routes below require auth) ─────────
 app.use('/api', auth);
@@ -114,6 +122,12 @@ app.use('/api/export', exportRoutes);
 app.use('/api/v1/ml', mlRoutes);
 app.use('/api/ml', mlRoutes);
 
+// WhatsApp Automation & Role-Wise AI Assistant
+app.use('/api/v1/whatsapp', whatsappRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/v1/nlp', nlpRoutes);
+app.use('/api/nlp', nlpRoutes);
+
 // ── Error Handler ────────────────────────────────────────────────
 app.use(errorHandler);
 
@@ -122,6 +136,12 @@ app.listen(PORT, async () => {
     console.log(`🚀 CollectiQ API running on http://localhost:${PORT}`);
     // Seed dev data (creates club/event if they don't exist)
     await seedDevData();
+    if (process.env.DISABLE_WA_SCHEDULER !== 'true') {
+        startWhatsAppScheduler({
+            getUnpaidPledgesFn: fetchUnpaidPledgesWithRecovery,
+            getActiveEventFn: () => getActiveEventMeta(null),
+        });
+    }
 });
 
 export default app;

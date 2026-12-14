@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import {
     Search,
     Plus,
@@ -67,6 +67,7 @@ export default function Houses() {
     const [clusterTeamsCount, setClusterTeamsCount] = useState(3);
     const [clusteringLoading, setClusteringLoading] = useState(false);
     const [clusterResult, setClusterResult] = useState(null);
+    const [showHeatmap, setShowHeatmap] = useState(true);
     const fileRef = useRef(null);
     const toast = useToast();
 
@@ -79,11 +80,14 @@ export default function Houses() {
                 latitude: h.lat,
                 longitude: h.lng,
                 expected_amount: h.expected_amount || h.lastYear || 2000,
+                lastYear: h.lastYear || 0,
+                is_collected: Boolean(h.collected || h.is_collected),
                 donor_name: h.donor || 'Resident',
                 phone: h.phone || '',
+                zone: h.zone || 'Zone A',
             }));
 
-            const res = await apiFetch('/api/v1/collection/cluster-territories', {
+            const res = await apiFetch('/api/v1/ml/territory-heatmap', {
                 method: 'POST',
                 body: JSON.stringify({
                     teams_count: clusterTeamsCount,
@@ -91,9 +95,9 @@ export default function Houses() {
                 }),
             });
 
-            if (res && res.clusters) {
-                setClusterResult(res);
-                toast.success(`Generated ${res.teams_count} balanced volunteer zones!`);
+            if (res?.data?.clusters) {
+                setClusterResult(res.data);
+                toast.success(`Generated ${res.data.teams_count} priority-ranked territory clusters!`);
             }
         } catch (err) {
             toast.error(err.message || 'Failed to partition territories');
@@ -224,6 +228,36 @@ export default function Houses() {
         const localMap = new Map(localHouses.map(h => [h.id, h]));
         return base.map(h => localMap.get(h.id) || h);
     }, [houses, localHouses]);
+
+    // Auto-load ML Territory Clustering + Multi-Year Historical Heatmap for map prioritization
+    useEffect(() => {
+        if (!showHeatmap || allHouses.length === 0) return;
+        let cancelled = false;
+        const payload = allHouses.map((h) => ({
+            id: h.id,
+            address_line: h.address,
+            latitude: h.lat,
+            longitude: h.lng,
+            expected_amount: h.expected_amount || h.lastYear || 2000,
+            lastYear: h.lastYear || 0,
+            is_collected: Boolean(h.collected || h.is_collected),
+            donor_name: h.donor || 'Resident',
+            zone: h.zone || 'Zone A',
+        }));
+
+        apiFetch('/api/v1/ml/territory-heatmap', {
+            method: 'POST',
+            body: JSON.stringify({ teams_count: clusterTeamsCount, houses: payload }),
+        })
+            .then((res) => {
+                if (!cancelled && res?.data?.clusters) {
+                    setClusterResult(res.data);
+                }
+            })
+            .catch(() => {});
+
+        return () => { cancelled = true; };
+    }, [allHouses, showHeatmap, clusterTeamsCount]);
 
     const handleLoadRoutePlan = async () => {
         setRouteOptimizing(true);
@@ -895,7 +929,7 @@ export default function Houses() {
                 </div>
             </div>
 
-            {/* Interactive Google Map */}
+            {/* Interactive Territory Cluster + Historical Donation Heatmap */}
             <div
                 style={{
                     marginBottom: '20px',
@@ -906,10 +940,62 @@ export default function Houses() {
                     boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
                 }}
             >
+                <div style={{ padding: '12px 16px', background: 'rgba(255, 251, 243, 0.03)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                    <div>
+                        <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#FFFBF3', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <Sparkles size={15} color="#D4AF37" />
+                            <span>ML Territory Clusters & Multi-Year Historical Yield Heatmap</span>
+                        </div>
+                        <div style={{ fontSize: '0.73rem', color: 'rgba(212, 175, 55, 0.65)' }}>
+                            Prioritizes areas by cumulative previous years&apos; donation records to deploy collectors effectively
+                        </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                            type="button"
+                            onClick={() => setShowHeatmap((v) => !v)}
+                            style={{
+                                padding: '6px 12px',
+                                borderRadius: '8px',
+                                border: `1px solid ${showHeatmap ? '#EF4444' : 'rgba(212,175,55,0.3)'}`,
+                                backgroundColor: showHeatmap ? 'rgba(239, 68, 68, 0.18)' : 'rgba(255,255,255,0.05)',
+                                color: showHeatmap ? '#FCA5A5' : '#D4AF37',
+                                fontSize: '0.76rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                            }}
+                        >
+                            {showHeatmap ? '🔥 Heatmap Layer: ON' : 'Heatmap Layer: OFF'}
+                        </button>
+                    </div>
+                </div>
+
+                {showHeatmap && clusterResult?.clusters?.length > 0 && (
+                    <div style={{ padding: '10px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', backgroundColor: 'rgba(0,0,0,0.25)', borderBottom: '1px solid rgba(212, 175, 55, 0.12)' }}>
+                        {clusterResult.clusters.map((c) => (
+                            <div key={c.cluster_id} style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'rgba(255,255,255,0.03)', borderLeft: `4px solid ${c.color}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                <div>
+                                    <div style={{ fontSize: '0.7rem', fontWeight: 800, color: c.color }}>{c.priority_label || `Priority #${c.priority_rank}`}</div>
+                                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#FFFBF3' }}>{c.zone_label} ({c.houses_count} houses)</div>
+                                </div>
+                                <div style={{ textAlign: 'right' }}>
+                                    <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#D4AF37' }}>{formatIndianCurrency(c.historical_total_amount)}</div>
+                                    <div style={{ fontSize: '0.68rem', color: 'rgba(212,175,55,0.6)' }}>prior yrs</div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
                 {isLoadingAppData ? (
                     <div className="skeleton" style={{ height: '360px' }} />
                 ) : (
-                    <HouseMap houses={allHouses} height="360px" />
+                    <HouseMap
+                        houses={allHouses}
+                        clusters={clusterResult?.clusters || []}
+                        showHeatmap={showHeatmap}
+                        height="360px"
+                    />
                 )}
             </div>
 

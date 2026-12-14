@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
+import { predictRecoveryProbability } from '../services/pendingRecoveryService.js';
 
 const router = Router();
 
@@ -213,16 +214,23 @@ router.get('/priority-map', async (req, res, next) => {
             1
         );
 
-        // Sequence records based on exact linear priority calculation:
-        // Priority Score = (Pending Amount / Max Pending Campaign Amount) * 0.6 + (1 - (Current Proximity Distance / Search Radius)) * 0.4
+        // Sequence records using linear priority + ML logistic recovery probability (ML-6.5):
+        // Priority Score = (Pending Ratio * 0.45) + (Proximity Factor * 0.30) + (ML Recovery Prob * 0.25)
         const scoredRecords = inRadius.map((rec) => {
             const amountRatio = rec.pending_amount / (maxPendingAmount || 1);
             const proximityFactor = Math.max(0, 1 - rec.distance_km / searchRadius);
-            const priorityScore = Number((amountRatio * 0.6 + proximityFactor * 0.4).toFixed(4));
+            const recovery = predictRecoveryProbability(rec);
+            const priorityScore = Number(
+                (amountRatio * 0.45 + proximityFactor * 0.30 + recovery.recovery_probability * 0.25).toFixed(4)
+            );
 
             return {
                 ...rec,
                 priority_score: priorityScore,
+                recovery_probability: recovery.recovery_probability,
+                recovery_percent: recovery.recovery_percent,
+                risk_band: recovery.risk_band,
+                recommended_action: recovery.recommended_action,
                 navigation_url: `https://www.google.com/maps/dir/?api=1&destination=${rec.lat},${rec.lng}`,
                 geo_uri: `geo:${rec.lat},${rec.lng}?q=${encodeURIComponent(rec.address)}`,
             };

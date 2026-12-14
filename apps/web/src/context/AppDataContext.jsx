@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
 import { apiFetch } from '../utils/api';
 import { useAuth } from './AuthContext';
+import { useI18n } from './I18nContext';
 
 const AppDataContext = createContext(null);
 
@@ -12,6 +13,7 @@ export function useAppData() {
 
 export function AppDataProvider({ children }) {
     const { isAuthenticated, session } = useAuth();
+    const { lang, activeFestival } = useI18n();
     
     const [donors, setDonors] = useState([]);
     const [donations, setDonations] = useState([]);
@@ -32,100 +34,107 @@ export function AppDataProvider({ children }) {
     const [trendData, setTrendData] = useState([]);
     const [paymentSplit, setPaymentSplit] = useState([]);
     const [collectorRanking, setCollectorRanking] = useState([]);
+    const [zoneCollections, setZoneCollections] = useState([]);
+    const [campaignTargetData, setCampaignTargetData] = useState({
+        event_id: '00000000-0000-0000-0000-000000000001',
+        event_name: 'Durga Puja 2026',
+        target_amount: 2500000,
+        history: [],
+    });
     
     const [loading, setLoading] = useState(true);
 
-    // Initial Data Load
-    useEffect(() => {
+    const refreshAppData = useCallback(async () => {
         if (!isAuthenticated) {
             setLoading(false);
             return;
         }
-        
-        async function loadData() {
-            setLoading(true);
-            try {
-                // Determine event_id (you might have a central 'active_event_id' setting)
-                // For now, we will query without it and let the backend default appropriately
-                const [
-                    donorsRes,
-                    donationsRes,
-                    housesRes,
-                    collectorsRes,
-                    summaryRes,
-                    trendRes,
-                    splitRes,
-                    collectorRes
-                ] = await Promise.all([
-                    apiFetch('/api/donors'),
-                    apiFetch('/api/donations?limit=100'), // Load recent donations
-                    apiFetch('/api/houses'),
-                    apiFetch('/api/collectors'),
-                    apiFetch('/api/dashboard/summary'),
-                    apiFetch('/api/dashboard/trend?days=10'),
-                    apiFetch('/api/dashboard/payment-split'),
-                    apiFetch('/api/dashboard/collector-stats')
-                ]);
+        setLoading(true);
+        try {
+            const [
+                donorsRes,
+                donationsRes,
+                housesRes,
+                collectorsRes,
+                summaryRes,
+                trendRes,
+                splitRes,
+                collectorRes,
+                zoneRes,
+                targetRes
+            ] = await Promise.all([
+                apiFetch('/api/donors'),
+                apiFetch('/api/donations?limit=100'),
+                apiFetch('/api/houses'),
+                apiFetch('/api/collectors'),
+                apiFetch('/api/dashboard/summary'),
+                apiFetch('/api/dashboard/trend?days=10'),
+                apiFetch('/api/dashboard/payment-split'),
+                apiFetch('/api/dashboard/collector-stats'),
+                apiFetch('/api/dashboard/zone-collections').catch(() => ({ data: [] })),
+                apiFetch('/api/events/active-target').catch(() => ({ data: null }))
+            ]);
 
-                if (donorsRes.data) {
-                    setDonors(donorsRes.data.map(d => ({
-                        ...d,
-                        zone: d.zones?.name || 'Zone A'
-                    })));
-                }
-                
-                if (donationsRes.data) {
-                    setDonations(donationsRes.data.map(d => ({
-                        ...d,
-                        receipt: d.receipt_number,
-                        donor: d.donors?.full_name || '-',
-                        collector: d.users?.full_name || 'Collector',
-                        zone: d.zones?.name || '-',
-                        mode: d.payment_mode,
-                        status: d.payment_status,
-                        date: d.collected_at || d.created_at
-                    })));
-                }
-
-                if (housesRes.data) {
-                    setHouses(housesRes.data.map(h => ({
-                        ...h,
-                        collected: h.is_collected,
-                        lastYear: h.last_year || 0,
-                        zone: h.zones?.name || 'Zone A',
-                        donor: h.donors?.full_name || h.donor_name || 'Guest',
-                        phone: h.donors?.phone || h.phone || '-'
-                    })));
-                }
-                if (collectorsRes.data) {
-                    setCollectors(collectorsRes.data);
-                }
-                if (summaryRes) setDashboardStats(summaryRes);
-                if (trendRes.data) {
-                    setTrendData(trendRes.data.map(t => ({ date: t.date, amount: t.total_amount })));
-                }
-                if (splitRes.data) {
-                    // Standardize payment split for pie chart
-                    const split = splitRes.data.map(s => ({
-                        name: s.payment_mode === 'bank_transfer' ? 'Bank Transfer' : s.payment_mode.toUpperCase(),
-                        value: s.count,
-                        color: s.payment_mode === 'cash' ? '#D97706' : s.payment_mode === 'upi' ? '#3B82F6' : '#10B981'
-                    }));
-                    if (split.length > 0) setPaymentSplit(split);
-                }
-                if (collectorRes.data) {
-                    setCollectorRanking(collectorRes.data.map(c => ({ name: c.collector_name || 'Unknown', amount: c.total_amount })));
-                }
-
-            } catch (err) {
-                console.error("Failed to fetch app data:", err);
-            } finally {
-                setLoading(false);
+            if (donorsRes.data) {
+                setDonors(donorsRes.data.map(d => ({
+                    ...d,
+                    zone: d.zones?.name || 'Zone A'
+                })));
             }
-        }
 
-        loadData();
+            if (donationsRes.data) {
+                setDonations(donationsRes.data.map(d => ({
+                    ...d,
+                    receipt: d.receipt_number,
+                    donor: d.donors?.full_name || '-',
+                    collector: d.users?.full_name || 'Collector',
+                    zone: d.zones?.name || '-',
+                    mode: d.payment_mode,
+                    status: d.payment_status,
+                    date: d.collected_at || d.created_at
+                })));
+            }
+
+            if (housesRes.data) {
+                setHouses(housesRes.data.map(h => ({
+                    ...h,
+                    collected: h.is_collected,
+                    lastYear: h.last_year || 0,
+                    zone: h.zones?.name || 'Zone A',
+                    donor: h.donors?.full_name || h.donor_name || 'Guest',
+                    phone: h.donors?.phone || h.phone || '-'
+                })));
+            }
+            if (collectorsRes.data) {
+                setCollectors(collectorsRes.data);
+            }
+            if (summaryRes) setDashboardStats(summaryRes);
+            if (trendRes.data) {
+                setTrendData(trendRes.data.map(t => ({ date: t.date, amount: t.total_amount })));
+            }
+            if (splitRes.data) {
+                const split = splitRes.data.map(s => ({
+                    name: s.payment_mode === 'bank_transfer' ? 'Bank Transfer' : s.payment_mode.toUpperCase(),
+                    value: s.count,
+                    color: s.payment_mode === 'cash' ? '#D97706' : s.payment_mode === 'upi' ? '#3B82F6' : '#10B981'
+                }));
+                if (split.length > 0) setPaymentSplit(split);
+            }
+            if (collectorRes.data) {
+                setCollectorRanking(collectorRes.data.map(c => ({ name: c.collector_name || 'Unknown', amount: c.total_amount })));
+            }
+            if (zoneRes?.data) setZoneCollections(zoneRes.data);
+            if (targetRes?.data) setCampaignTargetData(targetRes.data);
+        } catch (err) {
+            console.error("Failed to fetch app data:", err);
+        } finally {
+            setLoading(false);
+        }
     }, [isAuthenticated, session]);
+
+    useEffect(() => {
+        refreshAppData();
+    }, [refreshAppData]);
 
 
     // ── Mutations ─────────────────────────────────────────
@@ -163,9 +172,16 @@ export function AppDataProvider({ children }) {
             }
             const payload = {
                 amount: parseFloat(donation.amount),
+                promised_amount: donation.promised_amount ? parseFloat(donation.promised_amount) : undefined,
                 payment_mode: donation.mode || 'cash',
                 donor_id: donation.donor_id,
-                payment_status: donation.status || 'paid'
+                donor_name: donation.donor,
+                phone: donation.phone,
+                payment_status: donation.status || 'paid',
+                due_date: donation.due_date || null,
+                notes: donation.notes || null,
+                lang: donation.lang || lang,
+                event_name: donation.event_name || activeFestival,
             };
             const res = await apiFetch('/api/donations', {
                 method: 'POST',
@@ -188,7 +204,7 @@ export function AppDataProvider({ children }) {
                 setDonations(prev => [newDonation, ...prev]);
                 const summaryRes = await apiFetch('/api/dashboard/summary').catch(() => null);
                 if (summaryRes) setDashboardStats(summaryRes);
-                return res.data;
+                return { ...res.data, whatsapp_receipt: res.whatsapp_receipt || null };
             }
         } catch (err) {
             console.error("Failed to add donation:", err);
@@ -251,6 +267,30 @@ export function AppDataProvider({ children }) {
         }
     }, [houses]);
 
+    const updateCampaignTarget = useCallback(async (newTarget, reason) => {
+        const eventId = campaignTargetData?.event_id || '00000000-0000-0000-0000-000000000001';
+        const res = await apiFetch(`/api/events/${eventId}/target`, {
+            method: 'PATCH',
+            body: JSON.stringify({ target_amount: Number(newTarget), reason }),
+        });
+        if (res?.data) {
+            setCampaignTargetData((prev) => ({
+                ...prev,
+                target_amount: Number(res.data.target_amount),
+                history: res.data.history_entry
+                    ? [res.data.history_entry, ...(prev.history || [])]
+                    : prev.history || [],
+            }));
+        }
+        return res;
+    }, [campaignTargetData?.event_id]);
+
+    const refreshCollectors = useCallback(async () => {
+        const res = await apiFetch('/api/collectors').catch(() => null);
+        if (res?.data) setCollectors(res.data);
+        return res;
+    }, []);
+
     // ── Computed Values ────────────────────────────────────
     
     // We map the backend dashboardStats to the keys the UI expects
@@ -263,9 +303,11 @@ export function AppDataProvider({ children }) {
         activeCollectors: collectors.filter(c => c.status === 'active').length || Array.from(
             new Set(donations.map(d => d.collector).filter(Boolean))
         ).length,
+        totalCollectors: collectors.length,
         totalDonations: dashboardStats.total_donations,
         paymentSplit: paymentSplit,
-    }), [dashboardStats, paymentSplit, collectors, donations]);
+        campaignTarget: Number(campaignTargetData?.target_amount || 2500000),
+    }), [dashboardStats, paymentSplit, collectors, donations, campaignTargetData]);
 
     // Recent donations (latest 5) - already mapped in initial load
     const recentDonations = useMemo(() => {
@@ -281,8 +323,10 @@ export function AppDataProvider({ children }) {
         donors, donations, houses, collectors,
         // Mutations
         addDonor, addDonation, addHouse, toggleHouseCollected,
+        updateCampaignTarget, refreshCollectors, refreshAppData,
         // Computed
         stats, trendData, collectorRanking, recentDonations,
+        zoneCollections, campaignTargetData,
     };
 
     return (

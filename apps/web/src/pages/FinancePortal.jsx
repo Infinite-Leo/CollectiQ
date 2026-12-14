@@ -27,6 +27,7 @@ import {
 import { apiFetch } from '../utils/api';
 import { formatIndianCurrency, formatIndianCompact } from '../utils/indianNumberFormat';
 import ReminderTrigger from '../components/ReminderTrigger';
+import { useI18n } from '../context/I18nContext';
 
 // Sample unpaid ledger records for WhatsApp reminder integration
 const SAMPLE_UNPAID_ACCOUNTS = [
@@ -77,6 +78,7 @@ const SAMPLE_UNPAID_ACCOUNTS = [
 ];
 
 export default function FinancePortal() {
+    const { lang, activeFestival } = useI18n();
     const [handovers, setHandovers] = useState([]);
     const [collections, setCollections] = useState([]);
     const [unpaidAccounts, setUnpaidAccounts] = useState(SAMPLE_UNPAID_ACCOUNTS);
@@ -91,6 +93,11 @@ export default function FinancePortal() {
     const [anomalies, setAnomalies] = useState([]);
     const [budgets, setBudgets] = useState([]);
     const [expenses, setExpenses] = useState([]);
+    const [emergencyData, setEmergencyData] = useState({ balance: 50000, available_excess_to_reserve: 0, excess_over_target: 0, excess_over_budget: 0, ledger: [] });
+    const [waRules, setWaRules] = useState([]);
+    const [waLogs, setWaLogs] = useState([]);
+    const [waScheduler, setWaScheduler] = useState(null);
+    const [runningWaSweep, setRunningWaSweep] = useState(false);
     const [feedbackMessage, setFeedbackMessage] = useState(null);
 
     // Denomination Tally Counter State (Authentic physical counting tool)
@@ -119,16 +126,32 @@ export default function FinancePortal() {
         setDenominations({ 500: '', 200: '', 100: '', 50: '', 20: '', 10: '' });
     };
 
-    // Expense entry form state
+    // Expense entry form state (#9 advance + / - adjustments)
     const [expCategory, setExpCategory] = useState('Pandal Construction & Bamboo Decor');
+    const [expTotalAgreed, setExpTotalAgreed] = useState('');
     const [expAmount, setExpAmount] = useState('');
+    const [expAdjustment, setExpAdjustment] = useState('');
+    const [expIsAdvance, setExpIsAdvance] = useState(false);
     const [expPaidTo, setExpPaidTo] = useState('');
     const [expMode, setExpMode] = useState('CASH');
     const [expVoucher, setExpVoucher] = useState('');
     const [expNotes, setExpNotes] = useState('');
     const [submittingExpense, setSubmittingExpense] = useState(false);
 
-    // Fetch handovers, collections, unpaid pledges, budgets, expenses & anomalies
+    // Inline (+/-) adjustment state for an existing expense voucher
+    const [adjustTarget, setAdjustTarget] = useState(null);
+    const [adjustSign, setAdjustSign] = useState('+');
+    const [adjustAmount, setAdjustAmount] = useState('');
+    const [adjustType, setAdjustType] = useState('ADDITION');
+    const [adjustNotes, setAdjustNotes] = useState('');
+
+    // Emergency fund action state (#10)
+    const [emfType, setEmfType] = useState('EXCESS_ALLOCATION');
+    const [emfAmount, setEmfAmount] = useState('');
+    const [emfReason, setEmfReason] = useState('');
+    const [submittingEmf, setSubmittingEmf] = useState(false);
+
+    // Fetch handovers, collections, unpaid pledges, budgets, expenses, emergency fund & anomalies
     const loadData = () => {
         setLoading(true);
         Promise.all([
@@ -138,14 +161,34 @@ export default function FinancePortal() {
             apiFetch('/api/v1/finance/budgets').catch(() => ({ data: [] })),
             apiFetch('/api/v1/finance/expenses').catch(() => ({ data: [] })),
             apiFetch('/api/v1/finance/anomalies').catch(() => ({ data: [] })),
+            apiFetch('/api/v1/finance/emergency-fund').catch(() => ({ data: null })),
+            apiFetch('/api/v1/whatsapp/rules').catch(() => ({ data: [] })),
+            apiFetch('/api/v1/whatsapp/logs').catch(() => ({ data: [] })),
+            apiFetch('/api/v1/whatsapp/scheduler-status').catch(() => ({ data: null })),
         ])
-            .then(([handoverRes, collectionRes, unpaidRes, budgetRes, expenseRes, anomalyRes]) => {
+            .then(async ([handoverRes, collectionRes, unpaidRes, budgetRes, expenseRes, anomalyRes, emfRes, waRulesRes, waLogsRes, waSchedRes]) => {
                 if (handoverRes?.data) setHandovers(handoverRes.data);
                 if (collectionRes?.data) setCollections(collectionRes.data);
-                if (unpaidRes?.data && unpaidRes.data.length > 0) setUnpaidAccounts(unpaidRes.data);
+                if (unpaidRes?.data && unpaidRes.data.length > 0) {
+                    try {
+                        const scored = await apiFetch('/api/v1/ml/recovery-score', {
+                            method: 'POST',
+                            body: JSON.stringify({ pledges: unpaidRes.data }),
+                        });
+                        setUnpaidAccounts(scored?.data || unpaidRes.data);
+                    } catch {
+                        setUnpaidAccounts(unpaidRes.data);
+                    }
+                } else if (unpaidRes?.data) {
+                    setUnpaidAccounts([]);
+                }
                 if (budgetRes?.data) setBudgets(budgetRes.data);
                 if (expenseRes?.data) setExpenses(expenseRes.data);
                 if (anomalyRes?.data) setAnomalies(anomalyRes.data);
+                if (emfRes?.data) setEmergencyData(emfRes.data);
+                if (waRulesRes?.data) setWaRules(waRulesRes.data);
+                if (waLogsRes?.data) setWaLogs(waLogsRes.data);
+                if (waSchedRes?.data) setWaScheduler(waSchedRes.data);
             })
             .finally(() => setLoading(false));
     };
@@ -247,18 +290,21 @@ export default function FinancePortal() {
 
     const handleAddExpense = async (e) => {
         e.preventDefault();
-        if (!expAmount || Number(expAmount) <= 0 || !expPaidTo) {
-            alert('Please enter valid amount and recipient.');
+        if (expAmount === '' || Number(expAmount) < 0 || !expPaidTo) {
+            alert('Please enter valid paid amount and recipient.');
             return;
         }
 
         setSubmittingExpense(true);
         try {
-            await apiFetch('/api/v1/finance/expenses', {
+            const res = await apiFetch('/api/v1/finance/expenses', {
                 method: 'POST',
                 body: JSON.stringify({
                     category: expCategory,
                     amount: Number(expAmount),
+                    total_agreed: expTotalAgreed ? Number(expTotalAgreed) : Number(expAmount),
+                    adjustment_amount: expAdjustment ? Number(expAdjustment) : 0,
+                    is_advance: expIsAdvance,
                     paid_to: expPaidTo,
                     voucher_no: expVoucher || undefined,
                     payment_mode: expMode,
@@ -266,9 +312,12 @@ export default function FinancePortal() {
                 }),
             });
 
-            setFeedbackMessage(`✓ Expense voucher of ${formatIndianCurrency(expAmount)} recorded under ${expCategory}.`);
+            setFeedbackMessage(`✓ ${res?.message || `Expense voucher of ${formatIndianCurrency(expAmount)} recorded under ${expCategory}.`}`);
             setTimeout(() => setFeedbackMessage(null), 6000);
             setExpAmount('');
+            setExpTotalAgreed('');
+            setExpAdjustment('');
+            setExpIsAdvance(false);
             setExpPaidTo('');
             setExpVoucher('');
             setExpNotes('');
@@ -277,6 +326,100 @@ export default function FinancePortal() {
             alert('Failed to log expense: ' + err.message);
         } finally {
             setSubmittingExpense(false);
+        }
+    };
+
+    const handleApplyExpenseAdjust = async (e) => {
+        e.preventDefault();
+        if (!adjustTarget || !adjustAmount || Number(adjustAmount) <= 0) return;
+        const signed = adjustSign === '-' ? -Math.abs(Number(adjustAmount)) : Math.abs(Number(adjustAmount));
+        try {
+            const res = await apiFetch(`/api/v1/finance/expenses/${adjustTarget.id}/adjust`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    signed_amount: signed,
+                    adjustment_type: adjustType,
+                    payment_mode: adjustTarget.payment_mode || 'CASH',
+                    notes: adjustNotes,
+                }),
+            });
+            setFeedbackMessage(`✓ ${res?.message || 'Voucher adjustment applied.'}`);
+            setTimeout(() => setFeedbackMessage(null), 6000);
+            setAdjustTarget(null);
+            setAdjustAmount('');
+            setAdjustNotes('');
+            loadData();
+        } catch (err) {
+            alert('Adjustment failed: ' + err.message);
+        }
+    };
+
+    const handleEmergencyFundSubmit = async (e) => {
+        e.preventDefault();
+        if (!emfAmount || Number(emfAmount) <= 0) return;
+        setSubmittingEmf(true);
+        try {
+            const res = await apiFetch('/api/v1/finance/emergency-fund', {
+                method: 'POST',
+                body: JSON.stringify({
+                    entry_type: emfType,
+                    amount: Number(emfAmount),
+                    reason: emfReason || (emfType === 'EMERGENCY_DRAWDOWN' ? 'Emergency operational expense' : 'Excess surplus moved to Emergency Reserve'),
+                }),
+            });
+            setFeedbackMessage(`✓ ${res?.message || 'Emergency Reserve updated.'}`);
+            setTimeout(() => setFeedbackMessage(null), 6000);
+            setEmfAmount('');
+            setEmfReason('');
+            loadData();
+        } catch (err) {
+            alert('Emergency fund action failed: ' + err.message);
+        } finally {
+            setSubmittingEmf(false);
+        }
+    };
+
+    const handleToggleWaRule = async (rule) => {
+        const nextEnabled = !rule.is_enabled;
+        setWaRules((prev) => prev.map((r) => (r.id === rule.id ? { ...r, is_enabled: nextEnabled } : r)));
+        try {
+            await apiFetch(`/api/v1/whatsapp/rules/${rule.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ is_enabled: nextEnabled }),
+            });
+        } catch (err) {
+            console.warn('WA rule toggle error:', err?.message);
+        }
+    };
+
+    const handleRunWaAutomation = async () => {
+        setRunningWaSweep(true);
+        try {
+            const res = await apiFetch('/api/v1/whatsapp/run-automation', {
+                method: 'POST',
+                body: JSON.stringify({ event_name: activeFestival || 'Durga Puja 2026', lang }),
+            });
+            setFeedbackMessage(`✓ ${res?.message || 'WhatsApp automation sweep completed.'}`);
+            setTimeout(() => setFeedbackMessage(null), 6000);
+            loadData();
+        } catch (err) {
+            alert('WhatsApp automation failed: ' + err.message);
+        } finally {
+            setRunningWaSweep(false);
+        }
+    };
+
+    const handleMarkPledgePaid = async (acc) => {
+        try {
+            await apiFetch('/api/v1/whatsapp/settle-pledge', {
+                method: 'POST',
+                body: JSON.stringify({ donor_name: acc.donor_name, phone: acc.phone }),
+            });
+            setUnpaidAccounts((prev) => prev.filter((p) => p.id !== acc.id));
+            setFeedbackMessage(`✓ Marked ${acc.donor_name} as paid — future automated WhatsApp reminders stopped.`);
+            setTimeout(() => setFeedbackMessage(null), 5000);
+        } catch (err) {
+            alert('Failed to settle pledge: ' + err.message);
         }
     };
 
@@ -997,10 +1140,10 @@ export default function FinancePortal() {
                                                                     ? '#38BDF8'
                                                                     : '#C084FC',
                                                         border: `1px solid ${col.payment_mode === 'CASH'
-                                                                ? 'rgba(201, 123, 42, 0.35)'
-                                                                : col.payment_mode === 'UPI'
-                                                                    ? 'rgba(56, 189, 248, 0.35)'
-                                                                    : 'rgba(168, 85, 247, 0.35)'
+                                                            ? 'rgba(201, 123, 42, 0.35)'
+                                                            : col.payment_mode === 'UPI'
+                                                                ? 'rgba(56, 189, 248, 0.35)'
+                                                                : 'rgba(168, 85, 247, 0.35)'
                                                             }`,
                                                     }}
                                                 >
@@ -1028,10 +1171,10 @@ export default function FinancePortal() {
                                                                     ? '#F59E0B'
                                                                     : '#F87171',
                                                         border: `1px solid ${col.payment_status === 'PAID'
-                                                                ? 'rgba(45, 138, 88, 0.35)'
-                                                                : col.payment_status === 'PARTIAL'
-                                                                    ? 'rgba(245, 158, 11, 0.35)'
-                                                                    : 'rgba(239, 68, 68, 0.35)'
+                                                            ? 'rgba(45, 138, 88, 0.35)'
+                                                            : col.payment_status === 'PARTIAL'
+                                                                ? 'rgba(245, 158, 11, 0.35)'
+                                                                : 'rgba(239, 68, 68, 0.35)'
                                                             }`,
                                                     }}
                                                 >
@@ -1048,6 +1191,38 @@ export default function FinancePortal() {
                             </tbody>
                         </table>
                     </div>
+
+                    {waLogs.length > 0 && (
+                        <div style={{ padding: '16px 24px', borderTop: '1px solid rgba(212, 175, 55, 0.15)', backgroundColor: 'rgba(0,0,0,0.2)' }}>
+                            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#D4AF37', marginBottom: '10px', textTransform: 'uppercase' }}>
+                                Recent WhatsApp Automation Queue &amp; Audit Log ({waLogs.length})
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '210px', overflowY: 'auto' }}>
+                                {waLogs.slice(0, 8).map((log) => (
+                                    <div key={log.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 12px', borderRadius: '8px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(212,175,55,0.12)', fontSize: '0.78rem' }}>
+                                        <div style={{ minWidth: 0, flex: 1 }}>
+                                            <div style={{ color: '#FFFBF3', fontWeight: 700 }}>
+                                                {log.donor_name} <span style={{ color: 'rgba(212,175,55,0.6)', fontWeight: 500 }}>({log.rule_code})</span>
+                                            </div>
+                                            <div style={{ color: 'rgba(255,255,255,0.65)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {log.message_text}
+                                            </div>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(52,211,153,0.15)', color: '#34D399' }}>
+                                                {log.status}
+                                            </span>
+                                            {log.wa_link && (
+                                                <a href={log.wa_link} target="_blank" rel="noreferrer" style={{ color: '#25D366', fontWeight: 700, textDecoration: 'none', fontSize: '0.75rem' }}>
+                                                    Open WA ↗
+                                                </a>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -1228,10 +1403,10 @@ export default function FinancePortal() {
                                                                     ? '#F87171'
                                                                     : '#E8963A',
                                                         border: `1px solid ${h.handover_status === 'RECONCILED'
-                                                                ? 'rgba(45, 138, 88, 0.35)'
-                                                                : h.handover_status === 'DISPUTED'
-                                                                    ? 'rgba(192, 57, 43, 0.35)'
-                                                                    : 'rgba(201, 123, 42, 0.35)'
+                                                            ? 'rgba(45, 138, 88, 0.35)'
+                                                            : h.handover_status === 'DISPUTED'
+                                                                ? 'rgba(192, 57, 43, 0.35)'
+                                                                : 'rgba(201, 123, 42, 0.35)'
                                                             }`,
                                                     }}
                                                 >
@@ -1300,79 +1475,159 @@ export default function FinancePortal() {
                 </div>
             )}
 
-            {/* TAB 2: FUND ALLOCATION & BUDGET STATUS */}
+            {/* TAB 2: FUND ALLOCATION & EMERGENCY RESERVE FUND (CSH-5.4 + #10) */}
             {activeTab === 'budgets' && (
-                <div
-                    style={{
-                        position: 'relative',
-                        backgroundColor: 'rgba(26, 10, 4, 0.85)',
-                        border: '1.5px solid rgba(212, 175, 55, 0.18)',
-                        borderRadius: '0 0 20px 20px',
-                        overflow: 'hidden',
-                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
-                    }}
-                >
-                    <div style={{ padding: '16px 24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)' }}>
-                        <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.15rem', fontWeight: 800, color: '#FFFBF3' }}>
-                            Campaign Budget Allocations (বাজেট বরাদ্দ)
-                        </h3>
-                        <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
-                            Category-wise festival budget limits vs actual expenditure
-                        </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                    <div
+                        style={{
+                            position: 'relative',
+                            backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                            border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                            borderRadius: '0 0 20px 20px',
+                            overflow: 'hidden',
+                            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                        }}
+                    >
+                        <div style={{ padding: '16px 24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.15rem', fontWeight: 800, color: '#FFFBF3' }}>
+                                    Campaign Fund Allocation & Department Spend (বাজেট বরাদ্দ)
+                                </h3>
+                                <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
+                                    3-Column Breakdown: Planned Allocation vs Actual Paid (including advances) vs Remaining
+                                </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: '14px', fontSize: '0.8rem' }}>
+                                <span style={{ color: '#FFFBF3' }}>Planned: <strong>{formatIndianCurrency(totalBudget)}</strong></span>
+                                <span style={{ color: '#F87171' }}>Paid: <strong>{formatIndianCurrency(totalSpent)}</strong></span>
+                                <span style={{ color: '#34D399' }}>Left: <strong>{formatIndianCurrency(totalBudget - totalSpent)}</strong></span>
+                            </div>
+                        </div>
+
+                        <div style={{ overflowX: 'auto' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                                <thead>
+                                    <tr style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', borderBottom: '1.5px solid rgba(212, 175, 55, 0.2)', textAlign: 'left' }}>
+                                        <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Category</th>
+                                        <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Allocated Budget</th>
+                                        <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total Spent</th>
+                                        <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Remaining Balance</th>
+                                        <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', width: '200px', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Utilization</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {budgets.map((b, idx) => {
+                                        const rem = Number(b.allocated_amount) - Number(b.spent_amount);
+                                        const pct = Math.min(100, Math.round((Number(b.spent_amount) / (Number(b.allocated_amount) || 1)) * 100));
+                                        return (
+                                            <tr key={b.id || idx} style={{ borderBottom: '1px solid rgba(212, 175, 55, 0.1)', backgroundColor: idx % 2 === 0 ? 'rgba(255, 251, 243, 0.015)' : 'rgba(255, 251, 243, 0.035)' }}>
+                                                <td style={{ padding: '16px 18px' }}>
+                                                    <div style={{ fontWeight: 800, color: '#FFFBF3' }}>{b.category_name}</div>
+                                                    {b.notes && <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>{b.notes}</div>}
+                                                </td>
+                                                <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 700, color: '#FFFBF3', fontVariantNumeric: 'tabular-nums' }}>
+                                                    {formatIndianCurrency(b.allocated_amount)}
+                                                </td>
+                                                <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: '#F87171', fontVariantNumeric: 'tabular-nums' }}>
+                                                    {formatIndianCurrency(b.spent_amount)}
+                                                </td>
+                                                <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: rem >= 0 ? '#34D399' : '#F87171', fontVariantNumeric: 'tabular-nums' }}>
+                                                    {formatIndianCurrency(rem)}
+                                                </td>
+                                                <td style={{ padding: '16px 18px' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                                        <div style={{ flex: 1, backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: '999px', height: '8px', overflow: 'hidden' }}>
+                                                            <div
+                                                                style={{
+                                                                    width: `${pct}%`,
+                                                                    backgroundColor: pct > 90 ? '#F87171' : pct > 75 ? '#F59E0B' : '#34D399',
+                                                                    height: '100%',
+                                                                    borderRadius: '999px',
+                                                                }}
+                                                            />
+                                                        </div>
+                                                        <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#D4AF37', width: '38px', textAlign: 'right' }}>
+                                                            {pct}%
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
 
-                    <div style={{ overflowX: 'auto' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-                            <thead>
-                                <tr style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', borderBottom: '1.5px solid rgba(212, 175, 55, 0.2)', textAlign: 'left' }}>
-                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Category</th>
-                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Allocated Budget</th>
-                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total Spent</th>
-                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Remaining Balance</th>
-                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', width: '200px', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Utilization</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {budgets.map((b, idx) => {
-                                    const rem = Number(b.allocated_amount) - Number(b.spent_amount);
-                                    const pct = Math.min(100, Math.round((Number(b.spent_amount) / (Number(b.allocated_amount) || 1)) * 100));
-                                    return (
-                                        <tr key={b.id || idx} style={{ borderBottom: '1px solid rgba(212, 175, 55, 0.1)', backgroundColor: idx % 2 === 0 ? 'rgba(255, 251, 243, 0.015)' : 'rgba(255, 251, 243, 0.035)' }}>
-                                            <td style={{ padding: '16px 18px' }}>
-                                                <div style={{ fontWeight: 800, color: '#FFFBF3' }}>{b.category_name}</div>
-                                                {b.notes && <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>{b.notes}</div>}
-                                            </td>
-                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 700, color: '#FFFBF3', fontVariantNumeric: 'tabular-nums' }}>
-                                                {formatIndianCurrency(b.allocated_amount)}
-                                            </td>
-                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: '#F87171', fontVariantNumeric: 'tabular-nums' }}>
-                                                {formatIndianCurrency(b.spent_amount)}
-                                            </td>
-                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: rem >= 0 ? '#34D399' : '#F87171', fontVariantNumeric: 'tabular-nums' }}>
-                                                {formatIndianCurrency(rem)}
-                                            </td>
-                                            <td style={{ padding: '16px 18px' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                    <div style={{ flex: 1, backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: '999px', height: '8px', overflow: 'hidden' }}>
-                                                        <div
-                                                            style={{
-                                                                width: `${pct}%`,
-                                                                backgroundColor: pct > 90 ? '#F87171' : pct > 75 ? '#F59E0B' : '#34D399',
-                                                                height: '100%',
-                                                                borderRadius: '999px',
-                                                            }}
-                                                        />
-                                                    </div>
-                                                    <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#D4AF37', width: '38px', textAlign: 'right' }}>
-                                                        {pct}%
-                                                    </span>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
+                    {/* Emergency Reserve Fund (In Case of Excess) (#10) */}
+                    <div
+                        style={{
+                            backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                            border: '1.5px solid rgba(52, 211, 153, 0.28)',
+                            borderRadius: '20px',
+                            padding: '22px 24px',
+                            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                        }}
+                    >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.2rem', fontWeight: 800, color: '#34D399' }}>
+                                    Emergency Reserve Fund (Excess Collection Vault)
+                                </h3>
+                                <span style={{ fontSize: '0.78rem', color: 'rgba(212, 175, 55, 0.65)' }}>
+                                    Route excess surplus above budget/target into a protected emergency reserve or record urgent drawdowns
+                                </span>
+                            </div>
+                            <div style={{ textAlign: 'right' }}>
+                                <div style={{ fontSize: '0.7rem', color: 'rgba(212, 175, 55, 0.65)', textTransform: 'uppercase' }}>Emergency Reserve Balance</div>
+                                <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '1.8rem', fontWeight: 900, color: '#34D399' }}>
+                                    {formatIndianCurrency(emergencyData?.balance || 0)}
+                                </div>
+                            </div>
+                        </div>
+
+                        <form onSubmit={handleEmergencyFundSubmit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', alignItems: 'end', marginBottom: '18px' }}>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '5px', textTransform: 'uppercase' }}>Action Type</label>
+                                <select value={emfType} onChange={(e) => setEmfType(e.target.value)} style={{ width: '100%', minHeight: '42px', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3' }}>
+                                    <option value="EXCESS_ALLOCATION" style={{ backgroundColor: '#1A0A04' }}>Transfer Excess Surplus (+)</option>
+                                    <option value="MANUAL_DEPOSIT" style={{ backgroundColor: '#1A0A04' }}>Manual Reserve Deposit (+)</option>
+                                    <option value="EMERGENCY_DRAWDOWN" style={{ backgroundColor: '#1A0A04' }}>Emergency Drawdown (-)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '5px', textTransform: 'uppercase' }}>Amount (₹)</label>
+                                <input type="number" min="1" required value={emfAmount} onChange={(e) => setEmfAmount(e.target.value)} placeholder="e.g. 25000" style={{ width: '100%', minHeight: '42px', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', fontWeight: 700 }} />
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '5px', textTransform: 'uppercase' }}>Reason / Note</label>
+                                <input type="text" value={emfReason} onChange={(e) => setEmfReason(e.target.value)} placeholder="e.g. Rain tarpaulin emergency or excess transfer" style={{ width: '100%', minHeight: '42px', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3' }} />
+                            </div>
+                            <button type="submit" disabled={submittingEmf} style={{ minHeight: '42px', borderRadius: '8px', border: 'none', background: emfType === 'EMERGENCY_DRAWDOWN' ? '#C0392B' : 'linear-gradient(135deg, #1E5C3A, #2D8A58)', color: '#FFFFFF', fontWeight: 800, cursor: 'pointer' }}>
+                                {submittingEmf ? 'Saving...' : emfType === 'EMERGENCY_DRAWDOWN' ? 'Record Drawdown' : 'Allocate to Reserve'}
+                            </button>
+                        </form>
+
+                        {(emergencyData?.ledger || []).length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                {emergencyData.ledger.slice(0, 5).map((entry) => (
+                                    <div key={entry.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', borderRadius: '10px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(212,175,55,0.12)', fontSize: '0.82rem' }}>
+                                        <div>
+                                            <strong style={{ color: entry.entry_type === 'EMERGENCY_DRAWDOWN' ? '#F87171' : '#34D399' }}>
+                                                {entry.entry_type.replace(/_/g, ' ')}
+                                            </strong>
+                                            <span style={{ color: 'rgba(212,175,55,0.7)', marginLeft: '8px' }}>{entry.reason}</span>
+                                        </div>
+                                        <div style={{ textAlign: 'right' }}>
+                                            <strong style={{ color: entry.entry_type === 'EMERGENCY_DRAWDOWN' ? '#F87171' : '#34D399' }}>
+                                                {entry.entry_type === 'EMERGENCY_DRAWDOWN' ? '-' : '+'}{formatIndianCurrency(entry.amount)}
+                                            </strong>
+                                            <div style={{ fontSize: '0.7rem', color: 'rgba(212,175,55,0.55)' }}>Bal: {formatIndianCurrency(entry.balance_after)}</div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
@@ -1389,12 +1644,18 @@ export default function FinancePortal() {
                         boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
                     }}
                 >
-                    {/* Log New Expense Voucher Form */}
+                    {/* Log New Expense / Advance Voucher Form (#9) */}
                     <div style={{ padding: '24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)' }}>
-                        <h3 style={{ margin: '0 0 16px', fontFamily: "'Playfair Display', serif", fontSize: '1.2rem', fontWeight: 800, color: '#FFFBF3' }}>
-                            + Log New Cash / Bank Expense Voucher
-                        </h3>
-                        <form onSubmit={handleAddExpense} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', alignItems: 'flex-end' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
+                            <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.2rem', fontWeight: 800, color: '#FFFBF3' }}>
+                                + Log Full or Advance Expense Voucher (With +/- Adjustments)
+                            </h3>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', color: '#FDE68A', fontWeight: 700, cursor: 'pointer' }}>
+                                <input type="checkbox" checked={expIsAdvance} onChange={(e) => setExpIsAdvance(e.target.checked)} />
+                                Advance / Partial Payment Only
+                            </label>
+                        </div>
+                        <form onSubmit={handleAddExpense} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '14px', alignItems: 'flex-end' }}>
                             <div>
                                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>Category *</label>
                                 <select
@@ -1407,16 +1668,39 @@ export default function FinancePortal() {
                                     ))}
                                 </select>
                             </div>
+                            {expIsAdvance && (
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>Total Agreed (₹)</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        placeholder="e.g. 120000"
+                                        value={expTotalAgreed}
+                                        onChange={(e) => setExpTotalAgreed(e.target.value)}
+                                        style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', fontWeight: 700, outline: 'none' }}
+                                    />
+                                </div>
+                            )}
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>Amount (₹) *</label>
+                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>{expIsAdvance ? 'Advance Paid Now (₹) *' : 'Amount Paid (₹) *'}</label>
                                 <input
                                     type="number"
                                     required
-                                    min="1"
+                                    min="0"
                                     placeholder="e.g. 5000"
                                     value={expAmount}
                                     onChange={(e) => setExpAmount(e.target.value)}
                                     style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', fontWeight: 700, outline: 'none' }}
+                                />
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212,175,55,0.7)', marginBottom: '6px', textTransform: 'uppercase' }}>Adjustment (+/- ₹)</label>
+                                <input
+                                    type="number"
+                                    placeholder="e.g. -500 or +1000"
+                                    value={expAdjustment}
+                                    onChange={(e) => setExpAdjustment(e.target.value)}
+                                    style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', outline: 'none' }}
                                 />
                             </div>
                             <div>
@@ -1470,10 +1754,47 @@ export default function FinancePortal() {
                                         boxShadow: '0 4px 16px rgba(30,92,58,0.35)',
                                     }}
                                 >
-                                    {submittingExpense ? 'Saving...' : 'Record Voucher'}
+                                    {submittingExpense ? 'Saving...' : expIsAdvance ? 'Record Advance' : 'Record Voucher'}
                                 </button>
                             </div>
                         </form>
+
+                        {adjustTarget && (
+                            <form onSubmit={handleApplyExpenseAdjust} style={{ marginTop: '16px', padding: '16px', borderRadius: '12px', backgroundColor: 'rgba(212, 175, 55, 0.08)', border: '1px solid rgba(212, 175, 55, 0.3)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', alignItems: 'end' }}>
+                                <div>
+                                    <div style={{ fontSize: '0.75rem', color: '#D4AF37', fontWeight: 800, marginBottom: '4px' }}>Adjusting: {adjustTarget.voucher_no} ({adjustTarget.paid_to})</div>
+                                    <select value={adjustSign} onChange={(e) => { setAdjustSign(e.target.value); setAdjustType(e.target.value === '+' ? 'FINAL_SETTLEMENT' : 'REFUND'); }} style={{ width: '100%', minHeight: '40px', padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.45)', color: '#FFFBF3' }}>
+                                        <option value="+" style={{ backgroundColor: '#1A0A04' }}>+ Add Payment / Extra Cost</option>
+                                        <option value="-" style={{ backgroundColor: '#1A0A04' }}>- Deduct Discount / Vendor Refund</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.72rem', color: 'rgba(212,175,55,0.75)', marginBottom: '4px' }}>Adjustment Type</label>
+                                    <select value={adjustType} onChange={(e) => setAdjustType(e.target.value)} style={{ width: '100%', minHeight: '40px', padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.45)', color: '#FFFBF3' }}>
+                                        {adjustSign === '+' ? (
+                                            <>
+                                                <option value="FINAL_SETTLEMENT" style={{ backgroundColor: '#1A0A04' }}>Installment / Settlement (+)</option>
+                                                <option value="ADDITION" style={{ backgroundColor: '#1A0A04' }}>Extra Work Addition (+)</option>
+                                            </>
+                                        ) : (
+                                            <option value="REFUND" style={{ backgroundColor: '#1A0A04' }}>Vendor Refund / Deduction (-)</option>
+                                        )}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.72rem', color: 'rgba(212,175,55,0.75)', marginBottom: '4px' }}>Amount (₹)</label>
+                                    <input type="number" min="1" required value={adjustAmount} onChange={(e) => setAdjustAmount(e.target.value)} placeholder="e.g. 5000" style={{ width: '100%', minHeight: '40px', padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.45)', color: '#FFFBF3' }} />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.72rem', color: 'rgba(212,175,55,0.75)', marginBottom: '4px' }}>Note</label>
+                                    <input type="text" value={adjustNotes} onChange={(e) => setAdjustNotes(e.target.value)} placeholder="Reason for +/- adjustment" style={{ width: '100%', minHeight: '40px', padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.3)', backgroundColor: 'rgba(0,0,0,0.45)', color: '#FFFBF3' }} />
+                                </div>
+                                <div style={{ display: 'flex', gap: '8px' }}>
+                                    <button type="submit" style={{ flex: 1, minHeight: '40px', borderRadius: '8px', border: 'none', backgroundColor: '#D4AF37', color: '#1A0A04', fontWeight: 800, cursor: 'pointer' }}>Apply</button>
+                                    <button type="button" onClick={() => setAdjustTarget(null)} style={{ minHeight: '40px', padding: '0 12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', backgroundColor: 'transparent', color: '#FFFBF3', cursor: 'pointer' }}>Cancel</button>
+                                </div>
+                            </form>
+                        )}
                     </div>
 
                     <div style={{ overflowX: 'auto' }}>
@@ -1482,33 +1803,64 @@ export default function FinancePortal() {
                                 <tr style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', borderBottom: '1.5px solid rgba(212, 175, 55, 0.2)', textAlign: 'left' }}>
                                     <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Date & Voucher</th>
                                     <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Paid To</th>
-                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Category</th>
-                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Mode</th>
-                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Amount (₹)</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Status</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Agreed / (+/-) Adj</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Paid / Balance</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'center', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Adjust (+/-)</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {expenses.map((exp, idx) => (
-                                    <tr key={exp.id || idx} style={{ borderBottom: '1px solid rgba(212, 175, 55, 0.1)', backgroundColor: idx % 2 === 0 ? 'rgba(255, 251, 243, 0.015)' : 'rgba(255, 251, 243, 0.035)' }}>
-                                        <td style={{ padding: '16px 18px' }}>
-                                            <div style={{ fontWeight: 800, color: '#D4AF37' }}>{exp.voucher_no}</div>
-                                            <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>{exp.date}</div>
-                                        </td>
-                                        <td style={{ padding: '16px 18px', fontWeight: 700, color: '#FFFBF3' }}>
-                                            {exp.paid_to}
-                                            {exp.notes && <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)', fontWeight: 400 }}>{exp.notes}</div>}
-                                        </td>
-                                        <td style={{ padding: '16px 18px', color: 'rgba(212, 175, 55, 0.85)' }}>{exp.category}</td>
-                                        <td style={{ padding: '16px 18px' }}>
-                                            <span style={{ fontSize: '0.75rem', fontWeight: 800, padding: '3px 8px', backgroundColor: 'rgba(212, 175, 55, 0.12)', color: '#F5E090', borderRadius: '6px', border: '1px solid rgba(212,175,55,0.25)' }}>
-                                                {exp.payment_mode}
-                                            </span>
-                                        </td>
-                                        <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 800, color: '#F87171', fontSize: '1.05rem', fontVariantNumeric: 'tabular-nums' }}>
-                                            {formatIndianCurrency(exp.amount)}
-                                        </td>
-                                    </tr>
-                                ))}
+                                {expenses.map((exp, idx) => {
+                                    const agreed = Number(exp.total_agreed ?? exp.amount ?? 0);
+                                    const adj = Number(exp.adjustment_amount ?? 0);
+                                    const bal = Number(exp.balance_remaining ?? 0);
+                                    const status = exp.settlement_status || 'SETTLED';
+                                    return (
+                                        <tr key={exp.id || idx} style={{ borderBottom: '1px solid rgba(212, 175, 55, 0.1)', backgroundColor: idx % 2 === 0 ? 'rgba(255, 251, 243, 0.015)' : 'rgba(255, 251, 243, 0.035)' }}>
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <div style={{ fontWeight: 800, color: '#D4AF37' }}>{exp.voucher_no}</div>
+                                                <div style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>{exp.date} • {exp.payment_mode}</div>
+                                            </td>
+                                            <td style={{ padding: '16px 18px', fontWeight: 700, color: '#FFFBF3' }}>
+                                                {exp.paid_to}
+                                                <div style={{ fontSize: '0.72rem', color: 'rgba(212, 175, 55, 0.65)', fontWeight: 500 }}>{exp.category}</div>
+                                                {exp.notes && <div style={{ fontSize: '0.72rem', color: 'rgba(212, 175, 55, 0.5)', fontWeight: 400 }}>{exp.notes}</div>}
+                                            </td>
+                                            <td style={{ padding: '16px 18px' }}>
+                                                <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', backgroundColor: status === 'SETTLED' ? 'rgba(45,138,88,0.18)' : 'rgba(245,158,11,0.18)', color: status === 'SETTLED' ? '#34D399' : '#FBBF24', border: `1px solid ${status === 'SETTLED' ? 'rgba(45,138,88,0.35)' : 'rgba(245,158,11,0.35)'}` }}>
+                                                    {status.replace(/_/g, ' ')}
+                                                </span>
+                                            </td>
+                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                                <div style={{ color: '#FFFBF3', fontWeight: 700 }}>{formatIndianCurrency(agreed)}</div>
+                                                {adj !== 0 && (
+                                                    <div style={{ fontSize: '0.75rem', fontWeight: 800, color: adj > 0 ? '#F59E0B' : '#34D399' }}>
+                                                        {adj > 0 ? '+' : '-'}{formatIndianCurrency(Math.abs(adj))} adj
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td style={{ padding: '16px 18px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                                                <div style={{ fontFamily: "'Playfair Display', serif", fontWeight: 800, color: '#F87171', fontSize: '1.02rem' }}>
+                                                    {formatIndianCurrency(exp.amount)}
+                                                </div>
+                                                {bal !== 0 && (
+                                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: bal > 0 ? '#FBBF24' : '#34D399' }}>
+                                                        {bal > 0 ? `Bal: ${formatIndianCurrency(bal)}` : `Refund: ${formatIndianCurrency(Math.abs(bal))}`}
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td style={{ padding: '16px 18px', textAlign: 'center' }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAdjustTarget(exp)}
+                                                    style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid rgba(212,175,55,0.4)', backgroundColor: 'rgba(212,175,55,0.12)', color: '#D4AF37', fontWeight: 800, fontSize: '0.75rem', cursor: 'pointer' }}
+                                                >
+                                                    +/- Adjust
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
@@ -1527,14 +1879,78 @@ export default function FinancePortal() {
                         boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
                     }}
                 >
-                    <div style={{ padding: '16px 24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)' }}>
-                        <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.15rem', fontWeight: 800, color: '#FFFBF3' }}>
-                            Outstanding Pledge Recovery Ledger
-                        </h3>
-                        <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
-                            Trigger official WhatsApp notifications to donors with neighborhood collector visit schedules
-                        </span>
+                    <div style={{ padding: '16px 24px', backgroundColor: 'rgba(255, 251, 243, 0.02)', borderBottom: '1px solid rgba(212, 175, 55, 0.15)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                        <div>
+                            <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.15rem', fontWeight: 800, color: '#FFFBF3' }}>
+                                Outstanding Pledge Recovery &amp; WhatsApp Automation Workflow
+                            </h3>
+                            <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.55)' }}>
+                                Automated rules for overdue due dates, partial balances, and 1-tap WhatsApp reminders
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleRunWaAutomation}
+                            disabled={runningWaSweep}
+                            style={{
+                                padding: '9px 16px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: 'linear-gradient(135deg, #1E5C3A, #25D366)',
+                                color: '#FFFFFF',
+                                fontWeight: 800,
+                                fontSize: '0.82rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                            }}
+                        >
+                            <MessageSquare size={15} />
+                            <span>{runningWaSweep ? 'Running Auto-Sweep...' : 'Run WhatsApp Auto-Sweep'}</span>
+                        </button>
                     </div>
+
+                    {/* Automation Rules Strip (#2) */}
+                    {waScheduler && (
+                        <div style={{ padding: '10px 24px', backgroundColor: 'rgba(52, 211, 153, 0.08)', borderBottom: '1px solid rgba(52, 211, 153, 0.2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '0.78rem', color: '#86EFAC' }}>
+                            <span>
+                                <strong>Auto-Scheduler:</strong> {waScheduler.campaign_ended ? 'Paused (Event Ended)' : `Active (every ${waScheduler.interval_hours || 12}h until paid or event ends ${waScheduler.event_end_date || '2026-12-31'})`}
+                            </span>
+                            <span>
+                                Auto-Receipt on Donation: <strong>ENABLED</strong>
+                            </span>
+                        </div>
+                    )}
+                    {waRules.length > 0 && (
+                        <div style={{ padding: '12px 24px', backgroundColor: 'rgba(0, 0, 0, 0.25)', borderBottom: '1px solid rgba(212, 175, 55, 0.12)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                            {waRules.map((rule) => (
+                                <label
+                                    key={rule.id}
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '8px',
+                                        padding: '8px 12px',
+                                        borderRadius: '8px',
+                                        backgroundColor: rule.is_enabled ? 'rgba(52, 211, 153, 0.08)' : 'rgba(255,255,255,0.03)',
+                                        border: `1px solid ${rule.is_enabled ? 'rgba(52, 211, 153, 0.3)' : 'rgba(255,255,255,0.1)'}`,
+                                        fontSize: '0.76rem',
+                                        color: '#FFFBF3',
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    <span style={{ fontWeight: 700 }}>{rule.title}</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(rule.is_enabled)}
+                                        onChange={() => handleToggleWaRule(rule)}
+                                    />
+                                </label>
+                            ))}
+                        </div>
+                    )}
 
                     <div style={{ overflowX: 'auto' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
@@ -1542,6 +1958,7 @@ export default function FinancePortal() {
                                 <tr style={{ backgroundColor: 'rgba(0, 0, 0, 0.3)', borderBottom: '1.5px solid rgba(212, 175, 55, 0.2)', textAlign: 'left' }}>
                                     <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Donor Name</th>
                                     <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Locality / Zone</th>
+                                    <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Promised Date</th>
                                     <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Promised</th>
                                     <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', textAlign: 'right', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Outstanding</th>
                                     <th style={{ padding: '14px 18px', fontWeight: 800, color: '#D4AF37', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Status</th>
@@ -1551,7 +1968,7 @@ export default function FinancePortal() {
                             <tbody>
                                 {unpaidAccounts.length === 0 ? (
                                     <tr>
-                                        <td colSpan="6" style={{ padding: '48px 18px', textAlign: 'center', color: 'rgba(212, 175, 55, 0.5)' }}>
+                                        <td colSpan="7" style={{ padding: '48px 18px', textAlign: 'center', color: 'rgba(212, 175, 55, 0.5)' }}>
                                             No outstanding pledges logged. All donor commitments are fulfilled.
                                         </td>
                                     </tr>
@@ -1565,6 +1982,20 @@ export default function FinancePortal() {
                                             <td style={{ padding: '16px 18px', color: 'rgba(212, 175, 55, 0.85)' }}>
                                                 {acc.zone || 'Field Ward'}
                                             </td>
+                                            <td style={{ padding: '16px 18px' }}>
+                                                {acc.due_date ? (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                        <span style={{ color: '#FFFBF3', fontWeight: 700, fontSize: '0.82rem' }}>{acc.due_date}</span>
+                                                        {acc.is_overdue && (
+                                                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#F87171', backgroundColor: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.35)', padding: '2px 6px', borderRadius: '4px', width: 'fit-content' }}>
+                                                                OVERDUE
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <span style={{ color: 'rgba(212, 175, 55, 0.45)', fontSize: '0.78rem' }}>Not set</span>
+                                                )}
+                                            </td>
                                             <td style={{ padding: '16px 18px', textAlign: 'right', fontFamily: "'Playfair Display', serif", fontWeight: 700, color: '#FFFBF3', fontVariantNumeric: 'tabular-nums' }}>
                                                 {formatIndianCurrency(acc.promised_amount)}
                                             </td>
@@ -1572,28 +2003,45 @@ export default function FinancePortal() {
                                                 {formatIndianCurrency(acc.pending_amount)}
                                             </td>
                                             <td style={{ padding: '16px 18px' }}>
-                                                <span
-                                                    style={{
-                                                        display: 'inline-block',
-                                                        padding: '3px 8px',
-                                                        borderRadius: '6px',
-                                                        fontSize: '0.75rem',
-                                                        fontWeight: 800,
-                                                        backgroundColor: acc.status === 'PARTIAL' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                                                        color: acc.status === 'PARTIAL' ? '#F59E0B' : '#F87171',
-                                                        border: `1px solid ${acc.status === 'PARTIAL' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
-                                                    }}
-                                                >
-                                                    {acc.status}
-                                                </span>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                    <span
+                                                        style={{
+                                                            display: 'inline-block',
+                                                            width: 'fit-content',
+                                                            padding: '3px 8px',
+                                                            borderRadius: '6px',
+                                                            fontSize: '0.75rem',
+                                                            fontWeight: 800,
+                                                            backgroundColor: acc.status === 'PARTIAL' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                                                            color: acc.status === 'PARTIAL' ? '#F59E0B' : '#F87171',
+                                                            border: `1px solid ${acc.status === 'PARTIAL' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
+                                                        }}
+                                                    >
+                                                        {acc.status}
+                                                    </span>
+                                                    {acc.ml_recovery && (
+                                                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: acc.ml_recovery.recovery_percent >= 70 ? '#34D399' : '#FDE68A' }}>
+                                                            ML Recovery: {acc.ml_recovery.recovery_percent}%
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td style={{ padding: '16px 18px', textAlign: 'center' }}>
-                                                <ReminderTrigger
-                                                    donorName={acc.donor_name}
-                                                    balanceAmount={acc.pending_amount}
-                                                    mobile={acc.phone}
-                                                    compact={false}
-                                                />
+                                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                                                    <ReminderTrigger
+                                                        donorName={acc.donor_name}
+                                                        balanceAmount={acc.pending_amount}
+                                                        mobile={acc.phone}
+                                                        compact={false}
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleMarkPledgePaid(acc)}
+                                                        style={{ padding: '7px 10px', borderRadius: '6px', border: '1px solid rgba(52, 211, 153, 0.4)', backgroundColor: 'rgba(52, 211, 153, 0.12)', color: '#34D399', fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer' }}
+                                                    >
+                                                        Mark Paid
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))
@@ -1601,6 +2049,38 @@ export default function FinancePortal() {
                             </tbody>
                         </table>
                     </div>
+
+                    {waLogs.length > 0 && (
+                        <div style={{ padding: '16px 24px', borderTop: '1px solid rgba(212, 175, 55, 0.15)', backgroundColor: 'rgba(0,0,0,0.2)' }}>
+                            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#D4AF37', marginBottom: '10px', textTransform: 'uppercase' }}>
+                                Recent WhatsApp Automation Queue &amp; Audit Log ({waLogs.length})
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '210px', overflowY: 'auto' }}>
+                                {waLogs.slice(0, 8).map((log) => (
+                                    <div key={log.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 12px', borderRadius: '8px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(212,175,55,0.12)', fontSize: '0.78rem' }}>
+                                        <div style={{ minWidth: 0, flex: 1 }}>
+                                            <div style={{ color: '#FFFBF3', fontWeight: 700 }}>
+                                                {log.donor_name} <span style={{ color: 'rgba(212,175,55,0.6)', fontWeight: 500 }}>({log.rule_code})</span>
+                                            </div>
+                                            <div style={{ color: 'rgba(255,255,255,0.65)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {log.message_text}
+                                            </div>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: '4px', backgroundColor: 'rgba(52,211,153,0.15)', color: '#34D399' }}>
+                                                {log.status}
+                                            </span>
+                                            {log.wa_link && (
+                                                <a href={log.wa_link} target="_blank" rel="noreferrer" style={{ color: '#25D366', fontWeight: 700, textDecoration: 'none', fontSize: '0.75rem' }}>
+                                                    Open WA ↗
+                                                </a>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 

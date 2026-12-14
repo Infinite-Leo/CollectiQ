@@ -6,8 +6,9 @@
  * 3. Regional / Bengali surname alias normalization
  */
 
-// Bengali & Indian regional surname alias canonical map
+// Pan-Indian regional surname alias canonical map (East, North, West, South India)
 const SURNAME_ALIASES = {
+    // Bengali / East India
     'mukherjee': 'mukhopadhyay',
     'mukhopadhyay': 'mukhopadhyay',
     'mookerjee': 'mukhopadhyay',
@@ -51,6 +52,66 @@ const SURNAME_ALIASES = {
     'deb': 'de',
     'dey': 'de',
     'de': 'de',
+
+    // Odia & Assamese
+    'mohanty': 'mahanty',
+    'mahanty': 'mahanty',
+    'patnaik': 'pattnaik',
+    'pattnaik': 'pattnaik',
+    'baruah': 'barua',
+    'barua': 'barua',
+
+    // North & Central India
+    'agarwal': 'agrawal',
+    'aggarwal': 'agrawal',
+    'agrawal': 'agrawal',
+    'chaudhary': 'choudhary',
+    'choudhary': 'choudhary',
+    'choudhury': 'choudhary',
+    'chowdhury': 'choudhary',
+    'srivastava': 'srivastava',
+    'shrivastava': 'srivastava',
+    'verma': 'varma',
+    'varma': 'varma',
+    'sharma': 'sharma',
+    'sarma': 'sharma',
+    'mishra': 'mishra',
+    'misra': 'mishra',
+    'tiwari': 'tiwari',
+    'tiwary': 'tiwari',
+    'dubey': 'dubey',
+    'dube': 'dubey',
+    'pandey': 'pandey',
+    'pande': 'pandey',
+
+    // West India (Maharashtra / Gujarat)
+    'patel': 'patel',
+    'patil': 'patil',
+    'desai': 'desai',
+    'desayi': 'desai',
+    'bhatt': 'bhat',
+    'bhat': 'bhat',
+    'kulkarni': 'kulkarni',
+    'kulkerni': 'kulkarni',
+
+    // South India (TN, AP/TS, KA, KL)
+    'iyer': 'iyer',
+    'ayyar': 'iyer',
+    'subramanian': 'subramanian',
+    'subramaniyam': 'subramanian',
+    'subrahmaniam': 'subramanian',
+    'venkatesh': 'venkatesh',
+    'venkatesan': 'venkatesh',
+    'krishnamurthy': 'krishnamurthy',
+    'krishnamoorthy': 'krishnamurthy',
+    'nair': 'nair',
+    'nayar': 'nair',
+    'reddy': 'reddy',
+    'reddi': 'reddy',
+    'naidu': 'naidu',
+    'nayudu': 'naidu',
+    'rao': 'rao',
+    'rau': 'rao',
 };
 
 /**

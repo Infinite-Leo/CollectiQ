@@ -14,10 +14,14 @@ import {
     Download,
     LayoutGrid,
     List,
+    UserPlus,
+    UserCheck,
+    RefreshCw,
 } from 'lucide-react';
 import Modal from '../components/Modal';
 import { useAppData } from '../context/AppDataContext';
 import { formatIndianCurrency, formatIndianCompact } from '../utils/indianNumberFormat';
+import { apiFetch } from '../utils/api';
 
 function getRelativeTime(isoDate) {
     if (!isoDate) return 'Today';
@@ -32,11 +36,23 @@ function getRelativeTime(isoDate) {
 }
 
 export default function Collectors() {
-    const { collectors, donations, houses, isLoadingAppData } = useAppData();
+    const { collectors, donations, refreshCollectors } = useAppData();
     const [selected, setSelected] = useState(null);
     const [search, setSearch] = useState('');
     const [zoneFilter, setZoneFilter] = useState('ALL');
     const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
+
+    // Dynamic teammate & replacement modals (#6, #8)
+    const [showAddModal, setShowAddModal] = useState(false);
+    const [newMemberName, setNewMemberName] = useState('');
+    const [newMemberPhone, setNewMemberPhone] = useState('');
+    const [newMemberZone, setNewMemberZone] = useState('Salt Lake Sector V');
+    const [showReplaceModal, setShowReplaceModal] = useState(false);
+    const [outgoingIds, setOutgoingIds] = useState([]);
+    const [replacementId, setReplacementId] = useState('');
+    const [replaceReason, setReplaceReason] = useState('Inactive / unavailable for field shift');
+    const [teamNotice, setTeamNotice] = useState(null);
+    const [rebalancing, setRebalancing] = useState(false);
 
     // Compute live stats for each collector
     const collectorsWithStats = useMemo(() => {
@@ -132,12 +148,161 @@ export default function Collectors() {
     const totalCollectedAll = collectorsWithStats.reduce((s, c) => s + c.collections, 0);
     const totalDuesAll = collectorsWithStats.reduce((s, c) => s + c.dues, 0);
     const totalCashInHand = collectorsWithStats.reduce((s, c) => s + c.cashInHand, 0);
-    const avgCollection = Math.round(totalCollectedAll / (collectorsWithStats.length || 1));
+    const activeCollectorsList = collectorsWithStats.filter((c) => c.status === 'active');
+    const inactiveCollectorsList = collectorsWithStats.filter((c) => c.status !== 'active');
+    const avgCollection = Math.round(totalCollectedAll / (activeCollectorsList.length || 1));
 
     const zones = ['ALL', ...new Set(collectorsWithStats.map((c) => c.zone).filter(Boolean))];
 
+    const handleAddTeammate = async (e) => {
+        e.preventDefault();
+        if (!newMemberName.trim()) return;
+        try {
+            await apiFetch('/api/collectors', {
+                method: 'POST',
+                body: JSON.stringify({ full_name: newMemberName, phone: newMemberPhone, zone: newMemberZone }),
+            });
+            setShowAddModal(false);
+            setNewMemberName('');
+            setNewMemberPhone('');
+            await refreshCollectors();
+            setTeamNotice(`Added ${newMemberName} to live field team.`);
+            setTimeout(() => setTeamNotice(null), 5000);
+        } catch (err) {
+            alert(err.message);
+        }
+    };
+
+    const handleToggleStatus = async (collector) => {
+        const nextStatus = collector.status === 'active' ? 'inactive' : 'active';
+        try {
+            await apiFetch(`/api/collectors/${collector.id}/status`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status: nextStatus }),
+            });
+            await refreshCollectors();
+            setTeamNotice(`${collector.name} marked as ${nextStatus}.`);
+            setTimeout(() => setTeamNotice(null), 4000);
+        } catch (err) {
+            alert(err.message);
+        }
+    };
+
+    const handleReplaceSubmit = async (e) => {
+        e.preventDefault();
+        if (outgoingIds.length === 0 || !replacementId) return;
+        try {
+            const res = await apiFetch('/api/collectors/replace', {
+                method: 'POST',
+                body: JSON.stringify({
+                    outgoing_collector_ids: outgoingIds,
+                    replacement_collector_id: replacementId,
+                    reason: replaceReason,
+                }),
+            });
+            setShowReplaceModal(false);
+            setOutgoingIds([]);
+            setReplacementId('');
+            await refreshCollectors();
+            setTeamNotice(res?.message || 'Replaced inactive collector(s) and reassigned workload.');
+            setTimeout(() => setTeamNotice(null), 6000);
+        } catch (err) {
+            alert(err.message);
+        }
+    };
+
+    const handleRebalanceZones = async () => {
+        setRebalancing(true);
+        try {
+            const res = await apiFetch('/api/collectors/rebalance', {
+                method: 'POST',
+                body: JSON.stringify({
+                    team_count: activeCollectorsList.length || 1,
+                    active_collectors: activeCollectorsList.map((c) => ({ id: c.id, name: c.name })),
+                }),
+            });
+            await refreshCollectors();
+            setTeamNotice(res?.message || `Rebalanced zones across ${activeCollectorsList.length} active collector(s).`);
+            setTimeout(() => setTeamNotice(null), 6000);
+        } catch (err) {
+            alert(err.message);
+        } finally {
+            setRebalancing(false);
+        }
+    };
+
     return (
         <div style={{ maxWidth: '1240px', margin: '0 auto', paddingBottom: '32px' }}>
+            {/* Add Teammate Modal (#8) */}
+            <Modal isOpen={showAddModal} onClose={() => setShowAddModal(false)} title="Add Field Collector Teammate" maxWidth="440px">
+                <form onSubmit={handleAddTeammate} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#D1D5DB', marginBottom: '4px' }}>Full Name *</label>
+                        <input type="text" required value={newMemberName} onChange={(e) => setNewMemberName(e.target.value)} placeholder="e.g. Subhajit Chatterjee" style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #BDBDBD' }} />
+                    </div>
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#D1D5DB', marginBottom: '4px' }}>Mobile Number</label>
+                        <input type="tel" value={newMemberPhone} onChange={(e) => setNewMemberPhone(e.target.value)} placeholder="+91 98300 11223" style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #BDBDBD' }} />
+                    </div>
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#D1D5DB', marginBottom: '4px' }}>Initial Zone</label>
+                        <input type="text" value={newMemberZone} onChange={(e) => setNewMemberZone(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #BDBDBD' }} />
+                    </div>
+                    <button type="submit" className="btn btn-primary" style={{ minHeight: '42px', fontWeight: 800 }}>Add to Active Team</button>
+                </form>
+            </Modal>
+
+            {/* Replace 1 or 2 Inactive Collectors Modal (#6) */}
+            <Modal isOpen={showReplaceModal} onClose={() => setShowReplaceModal(false)} title="Replace Inactive Collector(s)" maxWidth="480px">
+                <form onSubmit={handleReplaceSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <p style={{ margin: 0, fontSize: '0.82rem', color: '#9CA3AF' }}>
+                        Select 1 or 2 inactive/unavailable collectors to mark inactive and transfer their assigned houses & pending pledges to an active replacement.
+                    </p>
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#D1D5DB', marginBottom: '6px' }}>Outgoing Collector(s) (Select 1 or 2)</label>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '150px', overflowY: 'auto' }}>
+                            {collectorsWithStats.map((c) => {
+                                const checked = outgoingIds.includes(c.id);
+                                return (
+                                    <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', cursor: 'pointer', padding: '6px 8px', borderRadius: '6px', backgroundColor: 'rgba(255,255,255,0.04)' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => {
+                                                if (checked) setOutgoingIds(outgoingIds.filter((id) => id !== c.id));
+                                                else if (outgoingIds.length < 2) setOutgoingIds([...outgoingIds, c.id]);
+                                            }}
+                                        />
+                                        <span>{c.name} ({c.zone}) — <strong>{c.status}</strong></span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </div>
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#D1D5DB', marginBottom: '4px' }}>Replacement Active Collector *</label>
+                        <select required value={replacementId} onChange={(e) => setReplacementId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #BDBDBD' }}>
+                            <option value="">-- Choose active replacement --</option>
+                            {collectorsWithStats.filter((c) => !outgoingIds.includes(c.id)).map((c) => (
+                                <option key={c.id} value={c.id}>{c.name} ({c.zone})</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#D1D5DB', marginBottom: '4px' }}>Reason</label>
+                        <input type="text" value={replaceReason} onChange={(e) => setReplaceReason(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #BDBDBD' }} />
+                    </div>
+                    <button type="submit" disabled={outgoingIds.length === 0 || !replacementId} className="btn btn-primary" style={{ minHeight: '42px', fontWeight: 800 }}>
+                        Confirm Replacement & Reassign Workload
+                    </button>
+                </form>
+            </Modal>
+
+            {teamNotice && (
+                <div style={{ marginBottom: '14px', padding: '12px 16px', borderRadius: '8px', backgroundColor: '#E8F5E9', border: '1px solid #A5D6A7', color: '#1B5E20', fontWeight: 700, fontSize: '0.85rem' }}>
+                    ✓ {teamNotice}
+                </div>
+            )}
             {/* Collector Detail Modal */}
             <Modal isOpen={!!selected} onClose={() => setSelected(null)} title={`Collector Record: ${selected?.name}`}>
                 {selected && (
@@ -231,7 +396,29 @@ export default function Collectors() {
                     </p>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button
+                        type="button"
+                        onClick={() => setShowAddModal(true)}
+                        style={{ minHeight: '40px', padding: '8px 12px', backgroundColor: '#1B5E20', color: '#FFFFFF', border: 'none', borderRadius: '6px', fontWeight: 700, fontSize: '0.8125rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    >
+                        <UserPlus size={15} /> Add Teammate
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setShowReplaceModal(true)}
+                        style={{ minHeight: '40px', padding: '8px 12px', backgroundColor: '#FFF3E0', color: '#E65100', border: '1px solid #FFB74D', borderRadius: '6px', fontWeight: 700, fontSize: '0.8125rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    >
+                        <UserCheck size={15} /> Replace Inactive
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleRebalanceZones}
+                        disabled={rebalancing}
+                        style={{ minHeight: '40px', padding: '8px 12px', backgroundColor: '#E3F2FD', color: '#1565C0', border: '1px solid #90CAF9', borderRadius: '6px', fontWeight: 700, fontSize: '0.8125rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    >
+                        <RefreshCw size={15} /> {rebalancing ? 'Rebalancing...' : `Rebalance Zones (${activeCollectorsList.length} Active)`}
+                    </button>
                     <div style={{ display: 'flex', border: '1px solid #BDBDBD', borderRadius: '6px', overflow: 'hidden' }}>
                         <button
                             type="button"
@@ -313,7 +500,7 @@ export default function Collectors() {
                         {formatIndianCurrency(totalCollectedAll)}
                     </div>
                     <span style={{ fontSize: '0.75rem', color: '#2E7D32', fontWeight: 700 }}>
-                        Across {collectorsWithStats.length} active field collectors
+                        {activeCollectorsList.length} active • {inactiveCollectorsList.length} inactive (real-time)
                     </span>
                 </div>
 
@@ -431,7 +618,12 @@ export default function Collectors() {
                                                 {idx === 0 ? '🏆 #1' : `#${idx + 1}`}
                                             </td>
                                             <td style={{ padding: '12px 14px' }}>
-                                                <div style={{ fontWeight: 800, color: '#1B5E20', fontSize: '0.875rem' }}>{c.name}</div>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                    <div style={{ fontWeight: 800, color: '#1B5E20', fontSize: '0.875rem' }}>{c.name}</div>
+                                                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 6px', borderRadius: '4px', backgroundColor: c.status === 'active' ? '#E8F5E9' : '#FFEBEE', color: c.status === 'active' ? '#1B5E20' : '#C62828' }}>
+                                                        {c.status.toUpperCase()}
+                                                    </span>
+                                                </div>
                                                 <div style={{ fontSize: '0.6875rem', color: '#616161' }}>{c.phone}</div>
                                             </td>
                                             <td style={{ padding: '12px 14px', color: '#424242' }}>{c.zone}</td>
@@ -451,23 +643,42 @@ export default function Collectors() {
                                                 {c.lastActive}
                                             </td>
                                             <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setSelected(c)}
-                                                    style={{
-                                                        minHeight: '36px',
-                                                        padding: '6px 12px',
-                                                        backgroundColor: '#FFFFFF',
-                                                        border: '1px solid #1B5E20',
-                                                        color: '#1B5E20',
-                                                        borderRadius: '4px',
-                                                        fontWeight: 700,
-                                                        fontSize: '0.75rem',
-                                                        cursor: 'pointer',
-                                                    }}
-                                                >
-                                                    View Details
-                                                </button>
+                                                <div style={{ display: 'inline-flex', gap: '6px' }}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelected(c)}
+                                                        style={{
+                                                            minHeight: '36px',
+                                                            padding: '6px 10px',
+                                                            backgroundColor: '#FFFFFF',
+                                                            border: '1px solid #1B5E20',
+                                                            color: '#1B5E20',
+                                                            borderRadius: '4px',
+                                                            fontWeight: 700,
+                                                            fontSize: '0.75rem',
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        Details
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleToggleStatus(c)}
+                                                        style={{
+                                                            minHeight: '36px',
+                                                            padding: '6px 10px',
+                                                            backgroundColor: c.status === 'active' ? '#FFF3E0' : '#E8F5E9',
+                                                            border: `1px solid ${c.status === 'active' ? '#FFB74D' : '#A5D6A7'}`,
+                                                            color: c.status === 'active' ? '#E65100' : '#1B5E20',
+                                                            borderRadius: '4px',
+                                                            fontWeight: 700,
+                                                            fontSize: '0.75rem',
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        {c.status === 'active' ? 'Mark Inactive' : 'Activate'}
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))

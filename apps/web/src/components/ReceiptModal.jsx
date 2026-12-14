@@ -1,5 +1,6 @@
 import React from 'react';
 import { Printer, Share2, Check, X, ShieldCheck, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 
 export default function ReceiptModal({
     isOpen,
@@ -32,9 +33,10 @@ export default function ReceiptModal({
     const isPaid = !isPending && !isPartial;
     const paymentStatus = isPending ? 'PENDING' : isPartial ? 'PARTIAL' : 'PAID';
 
+    const { activeFestival } = useI18n();
     const collectorName = receipt?.collector_name || receipt?.collectorName || receipt?.collector || propCollectorName || 'Sayan Das';
     const date = receipt?.date || propDate || new Date().toLocaleString('en-IN');
-    const campaignName = receipt?.campaign_name || receipt?.campaignName || propCampaignName || 'Durga Puja 2026';
+    const campaignName = receipt?.campaign_name || receipt?.campaignName || propCampaignName || activeFestival || 'Durga Puja 2026';
     const clubName = receipt?.club_name || receipt?.clubName || propClubName || 'Salt Lake Community Club';
 
     const formattedAmount = Number(amount || 0).toLocaleString('en-IN');

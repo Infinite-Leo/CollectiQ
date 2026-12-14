@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
-import { Bell, Search, ChevronDown, User, Settings, LogOut, ShieldAlert, AlertTriangle } from 'lucide-react';
+import { Bell, Search, ChevronDown, User, Settings, LogOut, ShieldAlert, AlertTriangle, Globe } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../context/I18nContext';
 import RoleSwitcher from '../RoleSwitcher';
 
 const notifications = [
@@ -19,6 +20,7 @@ export default function Header() {
     const userRef = useRef(null);
     const navigate = useNavigate();
     const { user, logout } = useAuth();
+    const { lang, setLang, languages, activeFestival, setActiveFestival, festivals, t } = useI18n();
 
     const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User';
     const displayRole = user?.app_metadata?.role || 'Member';
@@ -48,10 +50,29 @@ export default function Header() {
     return (
         <header className="page-header">
             <div className="page-header-left">
-                <h1>Durga Nagar Club</h1>
-                <div className="event-badge">
+                <h1>Community Festival Hub</h1>
+                <div className="event-badge" style={{ gap: '6px' }}>
                     <span className="event-badge-dot" />
-                    Durga Puja 2026 — Active
+                    <select
+                        value={activeFestival}
+                        onChange={(e) => setActiveFestival(e.target.value)}
+                        title={t('festival_label')}
+                        style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'inherit',
+                            fontWeight: 700,
+                            fontSize: '0.78rem',
+                            cursor: 'pointer',
+                            outline: 'none',
+                        }}
+                    >
+                        {festivals.map((f) => (
+                            <option key={f} value={f} style={{ backgroundColor: '#1A0A04', color: '#FFFBF3' }}>
+                                {f}
+                            </option>
+                        ))}
+                    </select>
                 </div>
                 <div style={{
                     padding: '3px 10px',
@@ -75,6 +96,32 @@ export default function Header() {
             </div>
 
             <div className="page-header-right">
+                {/* Pan-Indian Language Selector */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', backgroundColor: 'rgba(212, 175, 55, 0.08)', border: '1px solid rgba(212, 175, 55, 0.25)', borderRadius: '8px', padding: '4px 8px', height: '36px' }}>
+                    <Globe size={14} color="#D4AF37" />
+                    <select
+                        value={lang}
+                        onChange={(e) => setLang(e.target.value)}
+                        aria-label="Select Indian Language"
+                        data-no-translate="true"
+                        style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: '#FFFBF3',
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            outline: 'none',
+                        }}
+                    >
+                        {languages.map((l) => (
+                            <option key={l.code} value={l.code} style={{ backgroundColor: '#1A0A04', color: '#FFFBF3' }}>
+                                {l.nativeName} ({l.name})
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
                 {/* Search */}
                 <div style={{ position: 'relative' }}>
                     <Search
@@ -89,7 +136,7 @@ export default function Header() {
                     />
                     <input
                         type="text"
-                        placeholder="Search donors, receipts..."
+                        placeholder={t('search_placeholder')}
                         className="form-input"
                         value={searchValue}
                         onChange={(e) => setSearchValue(e.target.value)}

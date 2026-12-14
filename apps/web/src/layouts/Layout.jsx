@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import Sidebar from '../components/ui/Sidebar';
 import Header from '../components/ui/Header';
+import RoleAiAssistant from '../components/RoleAiAssistant';
 
 // Ambient floating particles — same system as LandingPage
 function AmbientParticles() {
@@ -53,6 +54,7 @@ export default function Layout() {
                     <Outlet />
                 </main>
             </div>
+            <RoleAiAssistant />
         </div>
     );
 }

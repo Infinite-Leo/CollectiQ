@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import RoleAiAssistant from "../components/RoleAiAssistant";
+import { useI18n } from "../context/I18nContext";
 
 // ── Particle System ─────────────────────────────────────────────────────────
 function useParticles(count = 28) {
@@ -378,6 +380,7 @@ function RoleCard({ icon, title, tagline, perks, color, delay, onClick }) {
 
 // ── Main Landing Page ─────────────────────────────────────────────────────────
 export default function LandingPage() {
+  const { lang, setLang, activeFestival, setActiveFestival, languages, festivals } = useI18n();
   const [phase, setPhase] = useState("intro");   // intro → portal → signin → dest
   const [role, setRole] = useState(null);
   const [destRole, setDestRole] = useState(null);
@@ -475,7 +478,61 @@ export default function LandingPage() {
               <div style={{ width: 34, height: 34, borderRadius: 10, background: "rgba(212,175,55,0.1)", border: "1px solid rgba(212,175,55,0.2)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>🪔</div>
               <span style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, fontWeight: 800, color: "#D4AF37" }}>CollectiQ</span>
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <select
+                aria-label="Festival"
+                value={festivals.includes(activeFestival) ? activeFestival : "__custom__"}
+                onChange={(e) => {
+                  if (e.target.value !== "__custom__") setActiveFestival(e.target.value);
+                }}
+                style={{
+                  padding: "7px 10px",
+                  borderRadius: 8,
+                  background: "rgba(212,175,55,0.08)",
+                  border: "1px solid rgba(212,175,55,0.22)",
+                  color: "#D4AF37",
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  fontFamily: "'Sora',sans-serif",
+                  outline: "none",
+                }}
+              >
+                {festivals.map((f) => (
+                  <option key={f} value={f} style={{ background: "#1A0A04", color: "#FFFBF3" }}>
+                    {f}
+                  </option>
+                ))}
+                {!festivals.includes(activeFestival) && (
+                  <option value="__custom__" style={{ background: "#1A0A04", color: "#FFFBF3" }}>
+                    {activeFestival}
+                  </option>
+                )}
+              </select>
+              <select
+                aria-label="Language"
+                data-no-translate="true"
+                value={lang}
+                onChange={(e) => setLang(e.target.value)}
+                style={{
+                  padding: "7px 10px",
+                  borderRadius: 8,
+                  background: "rgba(212,175,55,0.08)",
+                  border: "1px solid rgba(212,175,55,0.22)",
+                  color: "#FFFBF3",
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  fontFamily: "'Sora',sans-serif",
+                  outline: "none",
+                }}
+              >
+                {languages.map((l) => (
+                  <option key={l.code} value={l.code} style={{ background: "#1A0A04", color: "#FFFBF3" }}>
+                    {l.nativeName} ({l.name})
+                  </option>
+                ))}
+              </select>
               {["Admin", "Collector", "Auditor"].map(r => (
                 <button key={r} onClick={() => openSignIn(r.toLowerCase())} style={{ padding: "8px 16px", borderRadius: 8, background: "transparent", border: "1px solid rgba(212,175,55,0.2)", color: "rgba(212,175,55,0.6)", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "'Sora',sans-serif", transition: "all 0.2s" }}
                   onMouseEnter={e => { e.target.style.borderColor = "rgba(212,175,55,0.5)"; e.target.style.color = "#D4AF37"; }}
@@ -496,7 +553,7 @@ export default function LandingPage() {
             <div style={{ animation: "slideUp 0.9s 0.1s both ease", position: "relative", zIndex: 2 }}>
               <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "rgba(201,123,42,0.12)", border: "1px solid rgba(201,123,42,0.25)", borderRadius: 20, padding: "6px 16px", marginBottom: 28 }}>
                 <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#2D8A58", animation: "pulse 2s ease infinite" }} />
-                <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(212,175,55,0.7)", letterSpacing: 0.8 }}>LIVE · Festival Collection Platform</span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(212,175,55,0.7)", letterSpacing: 0.8 }}>LIVE · {activeFestival} Collection Platform</span>
               </div>
             </div>
 
@@ -513,7 +570,7 @@ export default function LandingPage() {
             <div style={{ animation: "slideUp 0.9s 0.4s both ease", position: "relative", zIndex: 2 }}>
               <p style={{ fontSize: "clamp(15px,2vw,19px)", color: "rgba(212,175,55,0.5)", maxWidth: 560, margin: "0 auto 48px", lineHeight: 1.7 }}>
                 GPS-tagged donations. Real-time transparency. Fraud detection.<br />
-                Built for Durga Puja clubs, mandals & community organizations.
+                Built for Durga Puja, Ganesh Chaturthi, Navratri, Diwali, Eid, Onam & community festivals across India — in 12 Indian languages.
               </p>
             </div>
 
@@ -634,6 +691,8 @@ export default function LandingPage() {
       {phase === "dest" && destRole && (
         <DestinationScreen role={destRole} onBack={onBack} />
       )}
+
+      <RoleAiAssistant isPublic />
     </div>
   );
 }

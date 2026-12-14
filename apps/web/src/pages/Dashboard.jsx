@@ -11,7 +11,8 @@ import {
     Navigation,
     Upload,
     ShieldAlert,
-    Compass
+    Compass,
+    Edit3
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
@@ -30,6 +31,7 @@ import DonationForm from '../components/DonationForm';
 import AttentionList from '../components/AttentionList';
 import { useAppData } from '../context/AppDataContext';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../context/I18nContext';
 
 const fmt = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 
@@ -54,9 +56,23 @@ function ChartTooltip({ active, payload, label }) {
 
 export default function Dashboard() {
     const { user } = useAuth();
-    const { stats, trendData, collectorRanking, recentDonations, isLoadingAppData } = useAppData();
+    const { t, activeFestival } = useI18n();
+    const {
+        stats,
+        trendData,
+        collectorRanking,
+        recentDonations,
+        zoneCollections,
+        campaignTargetData,
+        updateCampaignTarget,
+        isLoadingAppData,
+    } = useAppData();
 
     const [isDonationModalOpen, setIsDonationModalOpen] = useState(false);
+    const [isTargetModalOpen, setIsTargetModalOpen] = useState(false);
+    const [targetInput, setTargetInput] = useState('');
+    const [targetReason, setTargetReason] = useState('');
+    const [savingTarget, setSavingTarget] = useState(false);
     const [chartRange, setChartRange] = useState('7D');
     const [uiMode, setUiMode] = useState(() => localStorage.getItem('collectiq_ui_mode') || 'standard');
 
@@ -107,7 +123,32 @@ export default function Dashboard() {
     const pendingAmount = stats?.pendingAmount || 38500;
     const pendingCount = stats?.pendingHouses || 12;
     const campaignTarget = stats?.campaignTarget || 2500000;
-    const campaignPercent = Math.min(100, Math.round((totalCollected / campaignTarget) * 100)) || 74;
+    const campaignPercent = Math.min(100, Math.round((totalCollected / (campaignTarget || 1)) * 100)) || 74;
+    const excessAmount = Math.max(0, totalCollected - campaignTarget);
+
+    const zonePieData = useMemo(() => {
+        if (zoneCollections && zoneCollections.length > 0) return zoneCollections;
+        return [
+            { zone: 'Ballygunge', amount: 7500, count: 2, percentage: 29, color: '#D4AF37' },
+            { zone: 'Salt Lake Sector V', amount: 15000, count: 1, percentage: 59, color: '#C97B2A' },
+            { zone: 'Gariahat', amount: 2500, count: 1, percentage: 10, color: '#2D8A58' },
+            { zone: 'Bangur Avenue', amount: 1000, count: 1, percentage: 4, color: '#38BDF8' },
+        ];
+    }, [zoneCollections]);
+
+    const handleSaveTarget = async (e) => {
+        e.preventDefault();
+        const num = Number(targetInput);
+        if (!Number.isFinite(num) || num <= 0) return;
+        setSavingTarget(true);
+        try {
+            await updateCampaignTarget(num, targetReason || 'Updated from Executive Dashboard');
+            setIsTargetModalOpen(false);
+            setTargetReason('');
+        } finally {
+            setSavingTarget(false);
+        }
+    };
 
     if (isLoadingAppData) {
         return (
@@ -130,6 +171,54 @@ export default function Dashboard() {
                 title="Record Collection"
             >
                 <DonationForm onSuccess={() => setIsDonationModalOpen(false)} />
+            </Modal>
+
+            <Modal
+                isOpen={isTargetModalOpen}
+                onClose={() => setIsTargetModalOpen(false)}
+                title="Update Campaign Collection Target"
+                maxWidth="460px"
+            >
+                <form onSubmit={handleSaveTarget} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#D1D5DB', marginBottom: '6px' }}>
+                            New Target Amount (₹) *
+                        </label>
+                        <input
+                            type="number"
+                            min="1"
+                            required
+                            value={targetInput}
+                            onChange={(e) => setTargetInput(e.target.value)}
+                            style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.35)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', fontSize: '1rem', fontWeight: 700 }}
+                        />
+                    </div>
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#D1D5DB', marginBottom: '6px' }}>
+                            Reason for Target Change
+                        </label>
+                        <input
+                            type="text"
+                            value={targetReason}
+                            onChange={(e) => setTargetReason(e.target.value)}
+                            placeholder="e.g. Added illumination gate & cultural night budget"
+                            style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.35)', backgroundColor: 'rgba(0,0,0,0.4)', color: '#FFFBF3', fontSize: '0.9rem' }}
+                        />
+                    </div>
+                    {(campaignTargetData?.history || []).length > 0 && (
+                        <div style={{ fontSize: '0.75rem', color: 'rgba(212,175,55,0.75)', background: 'rgba(255,255,255,0.03)', padding: '10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,0.15)' }}>
+                            <strong>Latest Revision:</strong> {fmt(campaignTargetData.history[0].previous_target)} → {fmt(campaignTargetData.history[0].new_target)} ({campaignTargetData.history[0].reason})
+                        </div>
+                    )}
+                    <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+                        <button type="button" onClick={() => setIsTargetModalOpen(false)} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', background: 'transparent', color: '#D1D5DB', cursor: 'pointer', fontWeight: 600 }}>
+                            Cancel
+                        </button>
+                        <button type="submit" disabled={savingTarget} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: 'none', background: 'linear-gradient(135deg, #C97B2A, #D4AF37)', color: '#1A0A04', cursor: 'pointer', fontWeight: 800 }}>
+                            {savingTarget ? 'Updating...' : 'Save New Target'}
+                        </button>
+                    </div>
+                </form>
             </Modal>
 
             {/* 1. Executive Banner & Persona Bar */}
@@ -169,7 +258,7 @@ export default function Dashboard() {
                                 textTransform: 'uppercase',
                             }}
                         >
-                            Durga Puja 2026 · Live Campaign
+                            {activeFestival} · {t('live_campaign')}
                         </span>
                         <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#2D8A58', boxShadow: '0 0 8px #2D8A58' }} />
                     </div>
@@ -292,7 +381,7 @@ export default function Dashboard() {
                     <div style={{ position: 'absolute', top: 0, left: '20%', right: '20%', height: '2px', background: 'linear-gradient(90deg, transparent, #2D8A58, transparent)' }} />
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                         <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212, 175, 55, 0.65)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                            Today's Collections
+                            {t('todays_collections')}
                         </span>
                         <div
                             style={{
@@ -334,7 +423,7 @@ export default function Dashboard() {
                     <div style={{ position: 'absolute', top: 0, left: '20%', right: '20%', height: '2px', background: 'linear-gradient(90deg, transparent, #C0392B, transparent)' }} />
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                         <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212, 175, 55, 0.65)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                            Pending / Due Amount
+                            {t('pending_due')}
                         </span>
                         <div
                             style={{
@@ -375,22 +464,47 @@ export default function Dashboard() {
                     <div style={{ position: 'absolute', top: 0, left: '20%', right: '20%', height: '2px', background: 'linear-gradient(90deg, transparent, #D4AF37, transparent)' }} />
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                         <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'rgba(212, 175, 55, 0.65)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                            Campaign Target
+                            {t('campaign_target')}
                         </span>
-                        <div
-                            style={{
-                                width: '34px',
-                                height: '34px',
-                                borderRadius: '10px',
-                                backgroundColor: 'rgba(212, 175, 55, 0.15)',
-                                border: '1px solid rgba(212, 175, 55, 0.3)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                color: '#D4AF37',
-                            }}
-                        >
-                            <CheckCircle2 size={18} />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setTargetInput(String(campaignTarget));
+                                    setIsTargetModalOpen(true);
+                                }}
+                                title="Edit Campaign Target"
+                                style={{
+                                    padding: '4px 8px',
+                                    borderRadius: '8px',
+                                    backgroundColor: 'rgba(212, 175, 55, 0.14)',
+                                    border: '1px solid rgba(212, 175, 55, 0.35)',
+                                    color: '#D4AF37',
+                                    fontSize: '0.7rem',
+                                    fontWeight: 700,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    cursor: 'pointer',
+                                }}
+                            >
+                                <Edit3 size={12} /> Edit
+                            </button>
+                            <div
+                                style={{
+                                    width: '34px',
+                                    height: '34px',
+                                    borderRadius: '10px',
+                                    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+                                    border: '1px solid rgba(212, 175, 55, 0.3)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    color: '#D4AF37',
+                                }}
+                            >
+                                <CheckCircle2 size={18} />
+                            </div>
                         </div>
                     </div>
                     <div style={{ fontFamily: "'Playfair Display', serif", fontSize: '2.4rem', fontWeight: 800, color: '#D4AF37', letterSpacing: '-0.02em', marginBottom: '10px', fontVariantNumeric: 'tabular-nums' }}>
@@ -400,8 +514,11 @@ export default function Dashboard() {
                     <div style={{ width: '100%', height: '8px', backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: '999px', overflow: 'hidden' }}>
                         <div style={{ width: `${campaignPercent}%`, height: '100%', background: 'linear-gradient(90deg, #C97B2A, #D4AF37)', borderRadius: '999px' }} />
                     </div>
-                    <div style={{ fontSize: '0.825rem', color: 'rgba(212, 175, 55, 0.55)', marginTop: '8px' }}>
-                        Target: <strong style={{ color: '#FFFBF3', fontFamily: "'Playfair Display', serif" }}>{fmt(campaignTarget)}</strong>
+                    <div style={{ fontSize: '0.825rem', color: 'rgba(212, 175, 55, 0.55)', marginTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px' }}>
+                        <span>Target: <strong style={{ color: '#FFFBF3', fontFamily: "'Playfair Display', serif" }}>{fmt(campaignTarget)}</strong></span>
+                        {excessAmount > 0 && (
+                            <span style={{ color: '#34D399', fontWeight: 700 }}>+{fmt(excessAmount)} Excess</span>
+                        )}
                     </div>
                 </div>
 
@@ -638,7 +755,7 @@ export default function Dashboard() {
                         }}
                     >
                         <Users size={17} color="#34D399" />
-                        Field Collectors
+                        Field Collectors ({stats?.activeCollectors || 0} Active)
                     </Link>
 
                     {/* Action 5: Print Reports */}
@@ -671,7 +788,7 @@ export default function Dashboard() {
                 pendingAmount={pendingAmount}
                 unreconciledHandovers={2}
                 campaignProgressPercent={campaignPercent}
-                campaignName="Durga Puja 2026"
+                campaignName={activeFestival}
             />
 
             {/* 5. STANDARD MODE: CHARTS & REGISTER LEDGER */}
@@ -774,6 +891,57 @@ export default function Dashboard() {
                                             <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: item.color, boxShadow: `0 0 8px ${item.color}80` }} />
                                             <span style={{ fontSize: '0.9rem', color: '#FFFBF3', flex: 1, fontWeight: 600 }}>{item.name}</span>
                                             <strong style={{ fontSize: '1.05rem', color: '#D4AF37', fontFamily: "'Playfair Display', serif" }}>{item.value}%</strong>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Zone-wise Payment Pie Chart with Collection Amount (#11) */}
+                        <div
+                            style={{
+                                position: 'relative',
+                                backgroundColor: 'rgba(26, 10, 4, 0.85)',
+                                border: '1.5px solid rgba(212, 175, 55, 0.18)',
+                                borderRadius: '20px',
+                                padding: '24px',
+                                boxShadow: '0 16px 40px rgba(0, 0, 0, 0.45)',
+                                overflow: 'hidden',
+                            }}
+                        >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '18px' }}>
+                                <div>
+                                    <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: '1.25rem', fontWeight: 800, color: '#FFFBF3' }}>
+                                        Zone-Wise Collections (₹)
+                                    </h3>
+                                    <span style={{ fontSize: '0.75rem', color: 'rgba(212, 175, 55, 0.5)' }}>Ward & locality contribution share by rupee amount</span>
+                                </div>
+                                <strong style={{ fontSize: '0.95rem', color: '#34D399', fontFamily: "'Playfair Display', serif" }}>
+                                    {fmt(zonePieData.reduce((s, z) => s + Number(z.amount || 0), 0))}
+                                </strong>
+                            </div>
+                            <div style={{ height: '240px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                <div style={{ width: '46%', height: '100%' }}>
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie data={zonePieData} cx="50%" cy="50%" innerRadius={48} outerRadius={78} paddingAngle={3} dataKey="amount" nameKey="zone" strokeWidth={0}>
+                                                {zonePieData.map((entry) => (
+                                                    <Cell key={entry.zone} fill={entry.color || '#D4AF37'} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip formatter={(val, _name, props) => [`${fmt(val)} (${props?.payload?.percentage || 0}%)`, props?.payload?.zone || 'Zone']} />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                </div>
+                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '230px', overflowY: 'auto' }}>
+                                    {zonePieData.map((item) => (
+                                        <div key={item.zone} style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'rgba(255,251,243,0.03)', padding: '8px 12px', borderRadius: '10px', border: '1px solid rgba(212, 175, 55, 0.12)' }}>
+                                            <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: item.color || '#D4AF37', flexShrink: 0 }} />
+                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                <div style={{ fontSize: '0.82rem', color: '#FFFBF3', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.zone}</div>
+                                                <div style={{ fontSize: '0.7rem', color: 'rgba(212, 175, 55, 0.55)' }}>{item.percentage}% • {item.count || 0} receipts</div>
+                                            </div>
+                                            <strong style={{ fontSize: '0.92rem', color: '#D4AF37', fontFamily: "'Playfair Display', serif", whiteSpace: 'nowrap' }}>{fmt(item.amount)}</strong>
                                         </div>
                                     ))}
                                 </div>

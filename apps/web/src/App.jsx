@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppDataProvider } from './context/AppDataContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { I18nProvider } from './context/I18nContext';
 import ProtectedRoute, { getRoleDefaultWorkspace } from './components/ProtectedRoute';
 import Layout from './layouts/Layout';
 import LandingPage from './pages/LandingPage';
@@ -61,6 +62,7 @@ function CatchAllRedirect() {
 
 export default function App() {
     return (
+        <I18nProvider>
         <ThemeProvider>
             <AuthProvider>
                 <AppDataProvider>
@@ -244,5 +246,6 @@ export default function App() {
                 </AppDataProvider>
             </AuthProvider>
         </ThemeProvider>
+        </I18nProvider>
     );
 }
