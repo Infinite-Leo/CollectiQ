@@ -61,9 +61,13 @@ export default function Signup() {
                 {/* Left — Brand panel */}
                 <div className="auth-brand-panel">
                     <div className="auth-brand-content">
-                        <div className="auth-brand-icon">C</div>
-                        <h1>CollectiQ</h1>
-                        <p>Smart Festival Donation Management</p>
+                        <div className="auth-brand-header">
+                            <div className="auth-brand-icon">C</div>
+                            <div>
+                                <h1 className="auth-brand-title">CollectiQ</h1>
+                                <p className="auth-brand-subtitle">Smart Festival Donation Management</p>
+                            </div>
+                        </div>
                         <div className="auth-brand-features">
                             <div className="auth-feature">
                                 <span className="auth-feature-dot" />
@@ -71,7 +75,7 @@ export default function Signup() {
                             </div>
                             <div className="auth-feature">
                                 <span className="auth-feature-dot" />
-                                Fraud detection & audit trails
+                                Fraud detection &amp; audit trails
                             </div>
                             <div className="auth-feature">
                                 <span className="auth-feature-dot" />

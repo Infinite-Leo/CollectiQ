@@ -14,6 +14,7 @@ function haversineMeters(lat1, lng1, lat2, lng2) {
     const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
     return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
+
 function computeQuartiles(sorted) {
     if (sorted.length === 0) return { q1: 0, median: 0, q3: 0, iqr: 0 };
     const at = (p) => {

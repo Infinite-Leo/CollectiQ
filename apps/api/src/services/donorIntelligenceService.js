@@ -72,6 +72,7 @@ export function analyzeDonorChurn({ donors = [], donations = [], houses = [] }) 
         donors: candidates.slice(0, 12),
     };
 }
+
 export function forecastCampaignPace({
     trendData = [],
     totalCollected = 0,

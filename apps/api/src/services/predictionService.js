@@ -56,6 +56,7 @@ function loadModelWeights() {
     }
     return cachedWeights;
 }
+
 const LOCALITY_ENC = { TIER_1: 3, TIER_2: 2, TIER_3: 1 };
 const HOUSE_TYPE_ENC = {
     INDEPENDENT_HOUSE: 4,

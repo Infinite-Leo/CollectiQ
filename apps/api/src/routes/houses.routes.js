@@ -94,7 +94,7 @@ router.post('/bulk', roleGuard(['president', 'secretary', 'owner']), async (req,
     }
 });
 
-// PATCH /api/houses/:id — Update house (whitelisted fields, collector allowed for status/notes)
+// PATCH /api/houses/:id — Update house
 router.patch('/:id', roleGuard(['president', 'secretary', 'collector', 'owner']), async (req, res, next) => {
     try {
         const updates = pickHouseFields(req.body);

@@ -115,8 +115,8 @@ export default function Donations() {
             {/* Page Title Row */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
                 <div>
-                    <h2 style={{ fontFamily: 'Playfair Display', fontSize: '1.375rem', fontWeight: 700, color: '#2C1A0E' }}>Donations</h2>
-                    <p style={{ fontFamily: 'Sora', fontSize: '0.875rem', color: '#7A5A3A', marginTop: '4px' }}>
+                    <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: '1.625rem', fontWeight: 800, color: '#FFF8F0', letterSpacing: '-0.02em', margin: 0 }}>Donations Register (খাতা)</h2>
+                    <p style={{ fontFamily: "'Sora', sans-serif", fontSize: '0.875rem', color: '#A89F91', marginTop: '4px' }}>
                         {isLoadingAppData ? (
                             <span className="skeleton skeleton-text" style={{ display: 'inline-block', width: '220px', height: '14px' }} />
                         ) : (
@@ -264,7 +264,15 @@ export default function Donations() {
                                             {d.receipt}
                                         </span>
                                     </td>
-                                    <td style={{ fontWeight: 500 }}>{d.donor}</td>
+                                    <td style={{ fontWeight: 600 }}>
+                                        <Link
+                                            to={`/donors/${d.donor_id || d.id}`}
+                                            style={{ color: '#E8C547', textDecoration: 'none', fontWeight: 700 }}
+                                            title="View Donor Lifetime Profile"
+                                        >
+                                            {d.donor}
+                                        </Link>
+                                    </td>
                                     <td style={{ color: 'var(--text-secondary)' }}>{d.collector}</td>
                                     <td style={{ color: 'var(--text-secondary)' }}>{d.zone}</td>
                                     <td style={{ textAlign: 'right' }}>

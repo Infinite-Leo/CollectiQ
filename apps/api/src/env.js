@@ -3,7 +3,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import dns from 'dns';
 
-// Ensure Node prioritizes IPv4 DNS queries to avoid ENOTFOUND with Supabase
+// Ensure Node prioritizes IPv4 DNS queries on Windows to avoid ENOTFOUND with Supabase
 try {
     dns.setDefaultResultOrder('ipv4first');
 } catch {

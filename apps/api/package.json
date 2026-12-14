@@ -4,8 +4,8 @@
     "version": "1.0.0",
     "type": "module",
     "scripts": {
-        "dev": "node --watch src/app.js",
-        "start": "node src/app.js"
+        "dev": "node --dns-result-order=ipv4first --watch src/app.js",
+        "start": "node --dns-result-order=ipv4first src/app.js"
     },
     "dependencies": {
         "@supabase/supabase-js": "^2.49.0",

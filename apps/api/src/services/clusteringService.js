@@ -19,6 +19,7 @@ function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
 
     return Math.round(R * c);
 }
+
 function initializeCentroids(points, k) {
     if (points.length <= k) {
         return points.map((p) => ({ lat: p.latitude, lng: p.longitude }));

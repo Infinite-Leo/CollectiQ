@@ -6,6 +6,7 @@
 function sigmoid(z) {
     return 1 / (1 + Math.exp(-Math.max(-10, Math.min(10, z))));
 }
+
 export function predictRecoveryProbability(pledge = {}) {
     const promised = Number(pledge.promised_amount) || 0;
     const collected = Number(pledge.collected_amount) || 0;
