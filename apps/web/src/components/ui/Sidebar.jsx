@@ -37,7 +37,7 @@ export default function Sidebar() {
     const navigate = useNavigate();
     const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User';
     const displayRole = user?.app_metadata?.role || 'Member';
-    const canViewAudit = ['president', 'secretary'].includes(displayRole);
+    const canViewAudit = ['president', 'secretary', 'admin', 'owner', 'auditor'].includes(displayRole);
 
     const [sidebarWidth, setSidebarWidth] = useState(() => {
         const saved = localStorage.getItem('sidebar-width');

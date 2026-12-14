@@ -137,7 +137,7 @@ export default function Header() {
                                 ))}
                             </div>
                             <div style={{ padding: 'var(--space-3) var(--space-4)', borderTop: '1px solid var(--border-light)', textAlign: 'center' }}>
-                                {['president', 'secretary'].includes(displayRole) && (
+                                {['president', 'secretary', 'admin', 'owner', 'auditor'].includes(displayRole) && (
                                     <Link
                                         to="/audit"
                                         style={{ fontSize: '0.75rem', fontWeight: 600, color: '#C97B2A' }}

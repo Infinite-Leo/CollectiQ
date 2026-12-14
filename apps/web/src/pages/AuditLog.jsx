@@ -34,7 +34,7 @@ function parseBrowser(ua) {
 
 export default function AuditLog() {
     const { user } = useAuth();
-    const canViewAudit = ['president', 'secretary'].includes(user?.app_metadata?.role);
+    const canViewAudit = ['president', 'secretary', 'admin', 'owner', 'auditor'].includes(user?.app_metadata?.role);
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);

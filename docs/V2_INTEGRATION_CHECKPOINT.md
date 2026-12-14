@@ -38,6 +38,7 @@
 - Added collector replacement through the actor-aware `replace_collector_atomic` RPC; no route-level in-memory state or silent fallback is used.
 - Added database-backed collection confirmation/listing, confirmation-gated chat parsing, donor profile lookup through the club-scoped RPC, and CSV donation export.
 - These routes use `req.clubId`/`req.appUserId`, reject cross-club donor IDs, and do not return demo rows when persistence fails.
+- Ported the V2 Houses map approach to Leaflet/OpenStreetMap, removing the Google Maps key dependency from the main Houses screen. Administrative Audit Log navigation now includes legacy `admin`/`owner` role labels as well as normalized roles.
 - Frontend UI remains unchanged. The V2 branch remains untouched and unmerged.
 
 ### Environment
