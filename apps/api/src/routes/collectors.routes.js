@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
 import { supabaseAdmin } from '../config/supabase.js';
+import { requireAppUser, roleGuard } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -72,6 +74,23 @@ router.get('/', async (req, res, next) => {
     } catch (err) {
         next(err);
     }
+});
+
+router.post('/:id/replace', roleGuard(['president', 'secretary']), requireAppUser, async (req, res, next) => {
+    try {
+        const replacementId = req.body.replacement_collector_id;
+        if (!replacementId || replacementId === req.params.id) return res.status(400).json({ error: 'A different replacement_collector_id is required' });
+        const { data, error } = await supabaseAdmin.rpc('replace_collector_atomic', {
+            p_club_id: req.clubId,
+            p_outgoing_collector_id: req.params.id,
+            p_replacement_collector_id: replacementId,
+            p_reason: req.body.reason || 'Collector replacement',
+            p_performed_by: req.appUserId,
+            p_request_id: req.body.request_id || randomUUID(),
+        });
+        if (error) throw error;
+        res.json({ data });
+    } catch (err) { next(err); }
 });
 
 export default router;

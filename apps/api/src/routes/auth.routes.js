@@ -1,35 +1,78 @@
 import { Router } from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
+import { auth, roleGuard } from '../middleware/auth.js';
 import { resolveUserContext } from '../services/userContext.js';
 
 const router = Router();
 
 // ── Persistent auth event logging (Supabase table) ──────────────
-async function logAuthEvent(type, { email, fullName, ip, userAgent, userId }) {
+async function logAuthEvent(type, { email, fullName, ip, userAgent, userId, clubId }) {
     try {
-        await supabaseAdmin.from('auth_events').insert({
+        const payload = {
             type,
             email,
             full_name: fullName || null,
             user_id: userId || null,
             ip: ip || null,
             user_agent: userAgent || null,
-        });
+            ...(clubId ? { club_id: clubId } : {}),
+        };
+
+        const { error } = await supabaseAdmin.from('auth_events').insert(payload);
+        // Fallback if auth_events.club_id column does not exist yet prior to migration 00012
+        if (error && clubId && error.code === '42703') {
+            const { club_id: _ignored, ...legacyPayload } = payload;
+            await supabaseAdmin.from('auth_events').insert(legacyPayload);
+        }
     } catch (err) {
         console.error('Failed to log auth event:', err.message);
     }
 }
 
-// GET /api/auth/logs — Fetch auth event history from Supabase
-router.get('/logs', async (req, res, next) => {
+// GET /api/auth/logs — Fetch club-scoped auth event history (president/secretary only)
+router.get('/logs', auth, roleGuard(['president', 'secretary']), async (req, res, next) => {
     try {
-        const { page = 1, limit = 50, type } = req.query;
+        if (!req.clubId) {
+            return res.status(400).json({ error: 'Missing club context' });
+        }
+
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+        const { type } = req.query;
         const from = (page - 1) * limit;
-        const to = from + (+limit) - 1;
+        const to = from + limit - 1;
+
+        // Gather club members' auth_uids and emails for strict tenant isolation
+        const { data: members, error: membersErr } = await supabaseAdmin
+            .from('club_members')
+            .select('users(auth_uid, email)')
+            .eq('club_id', req.clubId);
+
+        if (membersErr) throw membersErr;
+
+        const clubAuthUids = (members || [])
+            .map((m) => m.users?.auth_uid)
+            .filter(Boolean);
+        const clubEmails = (members || [])
+            .map((m) => m.users?.email?.toLowerCase())
+            .filter(Boolean);
+
+        if (clubAuthUids.length === 0 && clubEmails.length === 0) {
+            return res.json({ data: [], total: 0, page, limit });
+        }
+
+        const orFilters = [];
+        if (clubAuthUids.length > 0) {
+            orFilters.push(`user_id.in.(${clubAuthUids.join(',')})`);
+        }
+        if (clubEmails.length > 0) {
+            orFilters.push(`email.in.(${clubEmails.join(',')})`);
+        }
 
         let query = supabaseAdmin
             .from('auth_events')
             .select('*', { count: 'exact' })
+            .or(orFilters.join(','))
             .order('created_at', { ascending: false })
             .range(from, to);
 
@@ -38,7 +81,7 @@ router.get('/logs', async (req, res, next) => {
         const { data, error, count } = await query;
         if (error) throw error;
 
-        res.json({ data, total: count, page: +page, limit: +limit });
+        res.json({ data: data || [], total: count || 0, page, limit });
     } catch (err) {
         next(err);
     }
@@ -85,6 +128,7 @@ router.post('/signup', async (req, res, next) => {
             email,
             fullName: full_name,
             userId: data.user.id,
+            clubId: context.clubId,
             ip: req.ip,
             userAgent: req.headers['user-agent'],
         });
@@ -147,6 +191,7 @@ router.post('/login', async (req, res, next) => {
             email,
             fullName: data.user.user_metadata?.full_name,
             userId: data.user.id,
+            clubId: context.clubId,
             ip: req.ip,
             userAgent: req.headers['user-agent'],
         });

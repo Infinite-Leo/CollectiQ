@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
 import { requireAppUser, roleGuard } from '../middleware/auth.js';
-import { PAYMENT_MODES, PAYMENT_STATUSES } from '../constants/paymentModes.js';
+import { PAYMENT_MODES, PAYMENT_STATUSES, VALID_PAYMENT_MODES, VALID_PAYMENT_STATUSES } from '../constants/paymentModes.js';
 
 const router = Router();
 
@@ -68,6 +68,36 @@ router.post('/', roleGuard(['president', 'secretary', 'collector']), requireAppU
             idempotency_key, notes, collection_lat, collection_lng, device_id,
         } = req.body;
 
+        const numericAmount = Number(amount);
+        if (!donor_id) {
+            return res.status(400).json({ error: 'donor_id is required' });
+        }
+        if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+            return res.status(400).json({ error: 'amount must be a positive number' });
+        }
+
+        const normalizedMode = (payment_mode || PAYMENT_MODES.CASH).toLowerCase();
+        if (!VALID_PAYMENT_MODES.includes(normalizedMode)) {
+            return res.status(400).json({ error: `Invalid payment_mode: ${payment_mode}` });
+        }
+
+        const normalizedStatus = (payment_status || PAYMENT_STATUSES.PAID).toLowerCase();
+        if (!VALID_PAYMENT_STATUSES.includes(normalizedStatus)) {
+            return res.status(400).json({ error: `Invalid payment_status: ${payment_status}` });
+        }
+
+        // Verify donor belongs to this club
+        const { data: donorCheck, error: donorCheckErr } = await supabaseAdmin
+            .from('donors')
+            .select('id')
+            .eq('id', donor_id)
+            .eq('club_id', req.clubId)
+            .maybeSingle();
+        if (donorCheckErr) throw donorCheckErr;
+        if (!donorCheck) {
+            return res.status(404).json({ error: 'Donor not found for this club' });
+        }
+
         // Ensure event_id exists
         let finalEventId = event_id;
         if (!finalEventId) {
@@ -94,9 +124,9 @@ router.post('/', roleGuard(['president', 'secretary', 'collector']), requireAppU
             collector_id: req.appUserId,
             zone_id: zone_id || null,
             house_id: house_id || null,
-            amount,
-            payment_mode: payment_mode || PAYMENT_MODES.CASH,
-            payment_status: payment_status || PAYMENT_STATUSES.PAID,
+            amount: numericAmount,
+            payment_mode: normalizedMode,
+            payment_status: normalizedStatus,
             idempotency_key: idempotency_key || null,
             notes: notes || null,
             collection_lat: collection_lat || null,

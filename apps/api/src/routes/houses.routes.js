@@ -30,12 +30,39 @@ router.get('/', async (req, res, next) => {
     }
 });
 
+const ALLOWED_HOUSE_FIELDS = [
+    'zone_id',
+    'event_id',
+    'address_line',
+    'landmark',
+    'latitude',
+    'longitude',
+    'donor_name',
+    'phone',
+    'last_year_amount',
+    'is_collected',
+    'priority',
+];
+
+function pickHouseFields(body = {}) {
+    const out = {};
+    for (const key of ALLOWED_HOUSE_FIELDS) {
+        if (body[key] !== undefined) out[key] = body[key];
+    }
+    return out;
+}
+
 // POST /api/houses — Add a single house
 router.post('/', roleGuard(['president', 'secretary', 'collector', 'owner']), async (req, res, next) => {
     try {
+        const payload = pickHouseFields(req.body);
+        if (!payload.address_line || !String(payload.address_line).trim()) {
+            return res.status(400).json({ error: 'address_line is required' });
+        }
+
         const { data, error } = await supabaseAdmin
             .from('houses')
-            .insert({ ...req.body, club_id: req.clubId })
+            .insert({ ...payload, address_line: String(payload.address_line).trim(), club_id: req.clubId })
             .select()
             .single();
 
@@ -50,8 +77,11 @@ router.post('/', roleGuard(['president', 'secretary', 'collector', 'owner']), as
 router.post('/bulk', roleGuard(['president', 'secretary', 'owner']), async (req, res, next) => {
     try {
         const { houses } = req.body; // Array of house objects
+        if (!Array.isArray(houses) || houses.length === 0) {
+            return res.status(400).json({ error: 'houses must be a non-empty array' });
+        }
 
-        const withClub = houses.map((h) => ({ ...h, club_id: req.clubId }));
+        const withClub = houses.map((h) => ({ ...pickHouseFields(h), club_id: req.clubId }));
         const { data, error } = await supabaseAdmin
             .from('houses')
             .insert(withClub)
@@ -64,12 +94,17 @@ router.post('/bulk', roleGuard(['president', 'secretary', 'owner']), async (req,
     }
 });
 
-// PATCH /api/houses/:id — Update house
-router.patch('/:id', roleGuard(['president', 'secretary', 'owner']), async (req, res, next) => {
+// PATCH /api/houses/:id — Update house (whitelisted fields, collector allowed for status/notes)
+router.patch('/:id', roleGuard(['president', 'secretary', 'collector', 'owner']), async (req, res, next) => {
     try {
+        const updates = pickHouseFields(req.body);
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({ error: 'No valid house fields provided for update' });
+        }
+
         const { data, error } = await supabaseAdmin
             .from('houses')
-            .update(req.body)
+            .update(updates)
             .eq('id', req.params.id)
             .eq('club_id', req.clubId)
             .select()

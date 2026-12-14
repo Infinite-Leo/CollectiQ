@@ -110,7 +110,8 @@ CREATE TABLE events (
                     CHECK (status IN ('draft', 'active', 'closed')),
     target_amount   NUMERIC(14, 2)  DEFAULT 0.00,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT events_club_id_id_key UNIQUE (club_id, id)
 );
 
 
