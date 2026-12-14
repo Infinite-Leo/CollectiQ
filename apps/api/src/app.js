@@ -6,7 +6,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { errorHandler } from './middleware/errorHandler.js';
-import { auth } from './middleware/auth.js';
+import { auth, requireClub } from './middleware/auth.js';
 import clubRoutes from './routes/clubs.routes.js';
 import eventRoutes from './routes/events.routes.js';
 import donationRoutes from './routes/donations.routes.js';
@@ -16,6 +16,11 @@ import collectorRoutes from './routes/collectors.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import fraudRoutes from './routes/fraud.routes.js';
 import auditRoutes from './routes/audit.routes.js';
+import financeRoutes from './routes/finance.routes.js';
+import visitScheduleRoutes from './routes/visitSchedule.routes.js';
+import collectionRoutes from './routes/collection.routes.js';
+import donorProfileRoutes from './routes/donorProfile.routes.js';
+import exportRoutes from './routes/export.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import { seedDevData } from './seed.js';
 
@@ -63,8 +68,9 @@ app.get('/api/health', (_req, res) => {
 // ── Public Auth Routes (no JWT required) ─────────────────────────
 app.use('/api/auth', authRoutes);
 
-// ── Auth Middleware (all /api routes below require auth) ─────────
+// ── Auth Middleware (all /api routes below require auth + club) ──
 app.use('/api', auth);
+app.use('/api', requireClub);
 
 // ── Routes ───────────────────────────────────────────────────────
 app.use('/api/clubs', clubRoutes);
@@ -76,6 +82,11 @@ app.use('/api/collectors', collectorRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/fraud', fraudRoutes);
 app.use('/api/audit', auditRoutes);
+app.use('/api/finance', financeRoutes);
+app.use('/api/visit-schedules', visitScheduleRoutes);
+app.use('/api/v1/collection', collectionRoutes);
+app.use('/api/donor-profiles', donorProfileRoutes);
+app.use('/api/export', exportRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────
 app.use(errorHandler);

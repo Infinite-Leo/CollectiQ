@@ -32,14 +32,17 @@ router.get('/', async (req, res, next) => {
 router.post('/', roleGuard(['president', 'secretary', 'collector', 'owner']), async (req, res, next) => {
     try {
         const { full_name, phone, house_id } = req.body;
+        if (!full_name || !String(full_name).trim()) {
+            return res.status(400).json({ error: 'full_name is required' });
+        }
 
         const { data, error } = await supabaseAdmin
             .from('donors')
             .insert({
                 club_id: req.clubId,
-                full_name,
+                full_name: String(full_name).trim(),
                 phone: phone || null,
-                house_id,
+                house_id: house_id || null,
             })
             .select()
             .single();

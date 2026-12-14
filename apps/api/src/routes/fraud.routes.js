@@ -31,12 +31,15 @@ router.get('/', roleGuard(['president', 'cashier']), async (req, res, next) => {
 router.patch('/:id', roleGuard(['president']), requireAppUser, async (req, res, next) => {
     try {
         const { status, resolution_notes } = req.body;
+        if (!['open', 'investigating', 'resolved', 'dismissed'].includes(status)) {
+            return res.status(400).json({ error: 'Invalid fraud flag status' });
+        }
 
         const { data, error } = await supabaseAdmin
             .from('fraud_flags')
             .update({
                 status,
-                resolution_notes,
+                resolution_notes: resolution_notes || null,
                 resolved_by: req.appUserId,
                 resolved_at: new Date().toISOString(),
             })

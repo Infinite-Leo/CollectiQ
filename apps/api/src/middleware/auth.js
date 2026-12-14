@@ -97,3 +97,13 @@ export function requireAppUser(req, res, next) {
 
     next();
 }
+
+export function requireClub(req, res, next) {
+    if (!req.clubId) {
+        return res.status(403).json({
+            error: 'User is not assigned to a club yet',
+        });
+    }
+
+    next();
+}
