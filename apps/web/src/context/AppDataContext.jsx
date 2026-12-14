@@ -47,6 +47,16 @@ export function AppDataProvider({ children }) {
             try {
                 // Determine event_id (you might have a central 'active_event_id' setting)
                 // For now, we will query without it and let the backend default appropriately
+                const results = await Promise.allSettled([
+                    apiFetch('/api/donors'),
+                    apiFetch('/api/donations?limit=100'),
+                    apiFetch('/api/houses'),
+                    apiFetch('/api/collectors'),
+                    apiFetch('/api/dashboard/summary'),
+                    apiFetch('/api/dashboard/trend?days=10'),
+                    apiFetch('/api/dashboard/payment-split'),
+                    apiFetch('/api/dashboard/collector-stats')
+                ]);
                 const [
                     donorsRes,
                     donationsRes,
@@ -56,16 +66,11 @@ export function AppDataProvider({ children }) {
                     trendRes,
                     splitRes,
                     collectorRes
-                ] = await Promise.all([
-                    apiFetch('/api/donors'),
-                    apiFetch('/api/donations?limit=100'), // Load recent donations
-                    apiFetch('/api/houses'),
-                    apiFetch('/api/collectors'),
-                    apiFetch('/api/dashboard/summary'),
-                    apiFetch('/api/dashboard/trend?days=10'),
-                    apiFetch('/api/dashboard/payment-split'),
-                    apiFetch('/api/dashboard/collector-stats')
-                ]);
+                ] = results.map((result) => result.status === 'fulfilled' ? result.value : null);
+
+                results.forEach((result, index) => {
+                    if (result.status === 'rejected') console.warn(`App data request ${index + 1} failed:`, result.reason?.message || result.reason);
+                });
 
                 if (donorsRes.data) {
                     setDonors(donorsRes.data.map(d => ({
@@ -90,6 +95,9 @@ export function AppDataProvider({ children }) {
                 if (housesRes.data) {
                     setHouses(housesRes.data.map(h => ({
                         ...h,
+                        address: h.address || h.address_line || '',
+                        lat: h.lat ?? h.latitude ?? null,
+                        lng: h.lng ?? h.longitude ?? null,
                         collected: h.is_collected,
                         lastYear: h.last_year || 0,
                         zone: h.zones?.name || 'Zone A',

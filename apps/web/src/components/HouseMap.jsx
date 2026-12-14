@@ -111,6 +111,7 @@ function HouseMarker({ house, isSelected, onSelect }) {
 export default function HouseMap({ houses, height = '340px' }) {
     const [selectedHouse, setSelectedHouse] = useState(null);
     const [selectedMarker, setSelectedMarker] = useState(null);
+    const [mapError, setMapError] = useState(null);
 
     const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
@@ -120,7 +121,7 @@ export default function HouseMap({ houses, height = '340px' }) {
     }, []);
 
     // If no API key, show a helpful message instead of crashing
-    if (!apiKey) {
+    if (!apiKey || mapError) {
         return (
             <div style={{
                 height,
@@ -129,9 +130,9 @@ export default function HouseMap({ houses, height = '340px' }) {
                 color: 'var(--text-muted)', borderRadius: 'var(--radius-md)',
             }}>
                 <MapPin size={32} />
-                <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>Google Maps API Key Required</span>
+                <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>{mapError ? 'Google Maps could not load' : 'Google Maps API Key Required'}</span>
                 <span style={{ fontSize: '0.75rem', maxWidth: '320px', textAlign: 'center' }}>
-                    Add <code style={{ background: 'var(--bg-surface-sunken)', padding: '2px 6px', borderRadius: '4px' }}>VITE_GOOGLE_MAPS_API_KEY=your_key</code> to your <code>.env</code> file
+                    {mapError ? 'Check that the key is valid and allows this site origin.' : <>Add <code style={{ background: 'var(--bg-surface-sunken)', padding: '2px 6px', borderRadius: '4px' }}>VITE_GOOGLE_MAPS_API_KEY=your_key</code> to your <code>.env</code> file</>}
                 </span>
             </div>
         );
@@ -154,7 +155,7 @@ export default function HouseMap({ houses, height = '340px' }) {
     } : KOLKATA_CENTER;
 
     return (
-        <APIProvider apiKey={apiKey}>
+        <APIProvider apiKey={apiKey} onError={(error) => setMapError(error?.message || 'Google Maps failed to load')}>
             <div style={{ height, borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                 <Map
                     mapId="collectiq-houses-map"

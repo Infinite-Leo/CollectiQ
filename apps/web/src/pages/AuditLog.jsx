@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AlertCircle, LogIn, LogOut, UserPlus, XCircle, RefreshCw, Filter } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { useAuth } from '../context/AuthContext';
 
 const EVENT_CONFIG = {
     login:         { label: 'Login',         icon: LogIn,    color: '#1E5C3A', bg: '#E8F5EE', border: 'rgba(30,92,58,0.15)' },
@@ -32,10 +33,21 @@ function parseBrowser(ua) {
 }
 
 export default function AuditLog() {
+    const { user } = useAuth();
+    const canViewAudit = ['president', 'secretary'].includes(user?.app_metadata?.role);
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [filter, setFilter] = useState('all');
+    if (!canViewAudit) {
+        return (
+            <div className="empty-state" style={{ padding: '80px 20px' }}>
+                <AlertCircle size={32} color="var(--color-warning)" />
+                <h2 style={{ marginTop: '12px' }}>Audit log is restricted</h2>
+                <p>Only club presidents and secretaries can view authentication activity.</p>
+            </div>
+        );
+    }
     const fetchLogs = useCallback(async () => {
         setLoading(true);
         setError(null);
