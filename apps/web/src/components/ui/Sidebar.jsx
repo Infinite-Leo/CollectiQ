@@ -2,7 +2,7 @@ import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import {
-    LayoutDashboard, IndianRupee, MapPin, Users,
+    LayoutDashboard, IndianRupee, MapPin, Users, Brain,
     Clock, ShieldAlert, BarChart3, Settings, Plus, LogOut
 } from 'lucide-react';
 
@@ -23,6 +23,7 @@ const navLinks = [
         group: 'Administration', items: [
             { to: '/fraud', label: 'Fraud Flags', icon: ShieldAlert, badge: 3 },
             { to: '/reports', label: 'Reports', icon: BarChart3 },
+            { to: '/intelligence', label: 'AI & ML Insights', icon: Brain },
             { to: '/audit', label: 'Audit Log', icon: Clock },
             { to: '/settings', label: 'Settings', icon: Settings },
         ]
@@ -37,7 +38,7 @@ export default function Sidebar() {
     const navigate = useNavigate();
     const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User';
     const displayRole = user?.app_metadata?.role || 'Member';
-    const canViewAudit = ['president', 'secretary', 'admin', 'owner', 'auditor'].includes(displayRole);
+    const canViewAudit = true;
 
     const [sidebarWidth, setSidebarWidth] = useState(() => {
         const saved = localStorage.getItem('sidebar-width');

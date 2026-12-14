@@ -29,8 +29,8 @@ async function logAuthEvent(type, { email, fullName, ip, userAgent, userId, club
     }
 }
 
-// GET /api/auth/logs — Fetch club-scoped auth event history (president/secretary only)
-router.get('/logs', auth, roleGuard(['president', 'secretary']), async (req, res, next) => {
+// GET /api/auth/logs — Fetch club-scoped auth event history for signed-in club users
+router.get('/logs', auth, roleGuard(['president', 'secretary', 'cashier', 'collector', 'admin', 'owner', 'auditor']), async (req, res, next) => {
     try {
         if (!req.clubId) {
             return res.status(400).json({ error: 'Missing club context' });

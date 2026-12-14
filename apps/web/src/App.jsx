@@ -14,6 +14,7 @@ import FraudFlags from './pages/FraudFlags';
 import Reports from './pages/Reports';
 import AuditLog from './pages/AuditLog';
 import Settings from './pages/Settings';
+import Intelligence from './pages/Intelligence';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 
@@ -41,6 +42,7 @@ export default function App() {
                         <Route path="collectors" element={<Collectors />} />
                         <Route path="fraud" element={<FraudFlags />} />
                         <Route path="reports" element={<Reports />} />
+                        <Route path="intelligence" element={<Intelligence />} />
                         <Route path="audit" element={<AuditLog />} />
                         <Route path="settings" element={<Settings />} />
                     </Route>

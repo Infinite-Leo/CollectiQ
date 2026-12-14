@@ -3,6 +3,8 @@ import { supabaseAdmin } from '../config/supabase.js';
 const LEGACY_ROLE_MAP = {
     owner: 'president',
     admin: 'secretary',
+    administrator: 'secretary',
+    super_admin: 'president',
     viewer: 'cashier',
 };
 

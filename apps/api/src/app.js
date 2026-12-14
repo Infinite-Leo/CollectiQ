@@ -21,6 +21,7 @@ import visitScheduleRoutes from './routes/visitSchedule.routes.js';
 import collectionRoutes from './routes/collection.routes.js';
 import donorProfileRoutes from './routes/donorProfile.routes.js';
 import exportRoutes from './routes/export.routes.js';
+import mlRoutes from './routes/ml.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import { seedDevData } from './seed.js';
 
@@ -87,6 +88,8 @@ app.use('/api/visit-schedules', visitScheduleRoutes);
 app.use('/api/v1/collection', collectionRoutes);
 app.use('/api/donor-profiles', donorProfileRoutes);
 app.use('/api/export', exportRoutes);
+app.use('/api/ml', mlRoutes);
+app.use('/api/v1/ml', mlRoutes);
 
 // ── Error Handler ────────────────────────────────────────────────
 app.use(errorHandler);
